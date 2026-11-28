@@ -1,4 +1,5 @@
 import { executeQuery } from '@/lib/db'
+import { CACHE_KEYS, getCachedJson, invalidateEdgeCache } from '@/lib/edge-cache'
 
 export interface PixelItem {
   id: string
@@ -130,6 +131,15 @@ export async function ensurePixelsTable() {
   }
 }
 
+export async function invalidatePixelsCache(): Promise<void> {
+  await invalidateEdgeCache([CACHE_KEYS.ACTIVE_PIXELS, CACHE_KEYS.PRIMARY_FB_PIXEL])
+}
+
+function isMissingSchemaError(err: any): boolean {
+  const msg = String(err?.message || '').toLowerCase()
+  return msg.includes('no such table') || msg.includes('no such column')
+}
+
 export async function getAllPixels(): Promise<PixelItem[]> {
   await ensurePixelsTable()
   const rows = await executeQuery('SELECT * FROM pixels ORDER BY createdAt ASC') as any[]
@@ -137,29 +147,57 @@ export async function getAllPixels(): Promise<PixelItem[]> {
 }
 
 export async function getActivePixels(): Promise<PixelItem[]> {
-  await ensurePixelsTable()
-  const rows = await executeQuery('SELECT * FROM pixels WHERE isActive = 1 ORDER BY isPrimary DESC, createdAt ASC') as any[]
-  return Array.isArray(rows) ? rows : []
+  return getCachedJson<PixelItem[]>(CACHE_KEYS.ACTIVE_PIXELS, 300, async () => {
+    try {
+      const rows = await executeQuery(
+        'SELECT * FROM pixels WHERE isActive = 1 ORDER BY isPrimary DESC, createdAt ASC'
+      ) as any[]
+      return Array.isArray(rows) ? rows : []
+    } catch (err: any) {
+      if (isMissingSchemaError(err)) {
+        await ensurePixelsTable()
+        const rows = await executeQuery(
+          'SELECT * FROM pixels WHERE isActive = 1 ORDER BY isPrimary DESC, createdAt ASC'
+        ) as any[]
+        return Array.isArray(rows) ? rows : []
+      }
+      throw err
+    }
+  })
 }
 
 export async function getPrimaryFacebookPixelId(): Promise<string | null> {
-  await ensurePixelsTable()
-  try {
-    const primaryRows = (await executeQuery(
-      `SELECT pixelId FROM pixels WHERE type = 'facebook' AND isActive = 1 AND isPrimary = 1 AND pixelId IS NOT NULL AND TRIM(pixelId) != '' ORDER BY createdAt ASC LIMIT 1`
-    )) as any[]
-    const primaryId = primaryRows?.[0]?.pixelId?.toString().trim()
-    if (primaryId) return primaryId
+  const result = await getCachedJson<{ pixelId: string | null }>(
+    CACHE_KEYS.PRIMARY_FB_PIXEL,
+    300,
+    async () => {
+      const queryPrimary = async (): Promise<string | null> => {
+        const primaryRows = (await executeQuery(
+          `SELECT pixelId FROM pixels WHERE type = 'facebook' AND isActive = 1 AND isPrimary = 1 AND pixelId IS NOT NULL AND TRIM(pixelId) != '' ORDER BY createdAt ASC LIMIT 1`
+        )) as any[]
+        const primaryId = primaryRows?.[0]?.pixelId?.toString().trim()
+        if (primaryId) return primaryId
 
-    const fallbackRows = (await executeQuery(
-      `SELECT pixelId FROM pixels WHERE type = 'facebook' AND isActive = 1 AND pixelId IS NOT NULL AND TRIM(pixelId) != '' ORDER BY createdAt ASC LIMIT 1`
-    )) as any[]
-    const fallbackId = fallbackRows?.[0]?.pixelId?.toString().trim()
-    return fallbackId || null
-  } catch (err) {
-    console.error('[getPrimaryFacebookPixelId Error]', err)
-    return null
-  }
+        const fallbackRows = (await executeQuery(
+          `SELECT pixelId FROM pixels WHERE type = 'facebook' AND isActive = 1 AND pixelId IS NOT NULL AND TRIM(pixelId) != '' ORDER BY createdAt ASC LIMIT 1`
+        )) as any[]
+        const fallbackId = fallbackRows?.[0]?.pixelId?.toString().trim()
+        return fallbackId || null
+      }
+
+      try {
+        return { pixelId: await queryPrimary() }
+      } catch (err: any) {
+        if (isMissingSchemaError(err)) {
+          await ensurePixelsTable()
+          return { pixelId: await queryPrimary() }
+        }
+        console.error('[getPrimaryFacebookPixelId Error]', err)
+        return { pixelId: null }
+      }
+    }
+  )
+  return result?.pixelId || null
 }
 
 export async function setPrimaryPixel(id: string): Promise<{ success: boolean; error?: string }> {
@@ -177,5 +215,6 @@ export async function setPrimaryPixel(id: string): Promise<{ success: boolean; e
     `UPDATE pixels SET isPrimary = 1, isActive = 1, updatedAt = ? WHERE id = ?`,
     [now, id]
   )
+  await invalidatePixelsCache()
   return { success: true }
 }

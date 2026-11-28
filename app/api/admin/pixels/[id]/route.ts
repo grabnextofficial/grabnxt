@@ -4,7 +4,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { executeQuery } from '@/lib/db'
 import { getSession } from '@/lib/session'
 import { ADMIN_EMAIL } from '@/lib/auth'
-import { ensurePixelsTable, setPrimaryPixel } from '@/lib/pixels-db'
+import { ensurePixelsTable, invalidatePixelsCache, setPrimaryPixel } from '@/lib/pixels-db'
 
 export const dynamic = 'force-dynamic'
 
@@ -82,6 +82,8 @@ export async function PUT(request: NextRequest, { params }: { params: { id: stri
       ]
     )
 
+    await invalidatePixelsCache()
+
     return NextResponse.json({ success: true, message: 'Pixel updated successfully' })
   } catch (error: any) {
     console.error('[Admin Pixel PUT Error]', error)
@@ -124,6 +126,7 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
     }
 
     await executeQuery('UPDATE pixels SET isActive = ?, updatedAt = ? WHERE id = ?', [newStatus, now, id])
+    await invalidatePixelsCache()
 
     return NextResponse.json({
       success: true,
@@ -145,6 +148,7 @@ export async function DELETE(request: NextRequest, { params }: { params: { id: s
     const { id } = params
 
     await executeQuery('DELETE FROM pixels WHERE id = ?', [id])
+    await invalidatePixelsCache()
 
     return NextResponse.json({ success: true, message: 'Pixel deleted successfully' })
   } catch (error: any) {

@@ -81,5 +81,14 @@ CREATE TABLE IF NOT EXISTS reviews (
 CREATE INDEX IF NOT EXISTS idx_products_category ON products(category);
 CREATE INDEX IF NOT EXISTS idx_products_isActive ON products(isActive);
 CREATE INDEX IF NOT EXISTS idx_products_displayOrder ON products(displayOrder);
+CREATE INDEX IF NOT EXISTS idx_products_active_order ON products(isActive, displayOrder, createdAt DESC);
+CREATE INDEX IF NOT EXISTS idx_products_slug ON products(slug);
 CREATE INDEX IF NOT EXISTS idx_orders_userId ON orders(userId);
+CREATE INDEX IF NOT EXISTS idx_orders_createdAt ON orders(createdAt DESC);
+CREATE INDEX IF NOT EXISTS idx_orders_status_createdAt ON orders(status, createdAt DESC);
+CREATE INDEX IF NOT EXISTS idx_orders_status_amount ON orders(status, totalAmount);
+CREATE INDEX IF NOT EXISTS idx_orders_paymentId ON orders(paymentId);
+CREATE INDEX IF NOT EXISTS idx_users_lower_email ON users(LOWER(email));
+CREATE INDEX IF NOT EXISTS idx_users_createdAt ON users(createdAt DESC);
 CREATE INDEX IF NOT EXISTS idx_reviews_productId ON reviews(productId);
+CREATE INDEX IF NOT EXISTS idx_reviews_product_rating ON reviews(productId, rating);

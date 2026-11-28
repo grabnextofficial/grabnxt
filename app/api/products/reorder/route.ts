@@ -2,6 +2,7 @@ export const runtime = 'edge'
 import { NextRequest, NextResponse } from 'next/server'
 import { executeQuery } from '@/lib/db'
 import { isAdminSession } from '@/lib/admin-auth'
+import { invalidateHomeCache } from '@/lib/home-data'
 
 export const dynamic = 'force-dynamic'
 
@@ -42,6 +43,8 @@ export async function POST(request: NextRequest) {
         executeQuery('UPDATE products SET displayOrder = ?, updatedAt = ? WHERE id = ?', [displayOrder, now, id])
       )
     )
+
+    await invalidateHomeCache()
 
     return NextResponse.json({ success: true, updatedCount: updates.length })
   } catch (error: any) {

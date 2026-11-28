@@ -10,7 +10,7 @@ export async function GET() {
     const pixels = await getActivePixels()
     return NextResponse.json(pixels, {
       headers: {
-        'Cache-Control': 'no-store, max-age=0',
+        'Cache-Control': 'public, max-age=60, s-maxage=60, stale-while-revalidate=300',
       },
     })
   } catch (error: any) {

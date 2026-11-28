@@ -20,6 +20,20 @@ interface PixelItem {
 
 // Global registry of initialized pixels to prevent duplicate initialization
 const initializedPixels = new Set<string>()
+let cachedPixelsPromise: Promise<PixelItem[]> | null = null
+
+function fetchPixelsCached(): Promise<PixelItem[]> {
+  if (!cachedPixelsPromise) {
+    cachedPixelsPromise = fetch('/api/pixels')
+      .then((res) => (res.ok ? res.json() : []))
+      .then((data) => (Array.isArray(data) ? data : []))
+      .catch((err) => {
+        cachedPixelsPromise = null
+        throw err
+      })
+  }
+  return cachedPixelsPromise
+}
 
 export function DynamicPixelInjector() {
   const pathname = usePathname()
@@ -27,14 +41,12 @@ export function DynamicPixelInjector() {
   const isLoaded = useRef(false)
   const lastPath = useRef<string | null>(null)
 
-  // 1. Fetch active pixels from API
+  // 1. Fetch active pixels from API (browser + edge cached)
   useEffect(() => {
     let isMounted = true
     async function loadPixels() {
       try {
-        const res = await fetch('/api/pixels', { cache: 'no-store' })
-        if (!res.ok) return
-        const data = await res.json()
+        const data = await fetchPixelsCached()
         if (isMounted && Array.isArray(data)) {
           setPixels(data)
         }

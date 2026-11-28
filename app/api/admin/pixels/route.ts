@@ -4,7 +4,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { executeQuery } from '@/lib/db'
 import { getSession } from '@/lib/session'
 import { ADMIN_EMAIL } from '@/lib/auth'
-import { ensurePixelsTable, getAllPixels } from '@/lib/pixels-db'
+import { ensurePixelsTable, getAllPixels, invalidatePixelsCache } from '@/lib/pixels-db'
 
 export const dynamic = 'force-dynamic'
 
@@ -99,6 +99,8 @@ export async function POST(request: NextRequest) {
         now,
       ]
     )
+
+    await invalidatePixelsCache()
 
     return NextResponse.json({
       success: true,

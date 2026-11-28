@@ -3,6 +3,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { executeQuery } from '@/lib/db'
 import { normalizeProductData } from '@/lib/image-url'
 import { isAdminSession } from '@/lib/admin-auth'
+import { invalidateHomeCache } from '@/lib/home-data'
+import { CACHE_KEYS, invalidateEdgeCache } from '@/lib/edge-cache'
 
 export const dynamic = 'force-dynamic'
 
@@ -192,6 +194,8 @@ export async function PUT(request: NextRequest, { params }: { params: { id: stri
       })
     }
 
+    await Promise.all([invalidateHomeCache(), invalidateEdgeCache([CACHE_KEYS.ADMIN_STATS])])
+
     return NextResponse.json({ success: true, slug })
   } catch (error: any) {
     return NextResponse.json({ error: error.message }, { status: 500 })
@@ -232,6 +236,7 @@ export async function DELETE(request: NextRequest, { params }: { params: { id: s
     }
 
     await executeQuery('DELETE FROM products WHERE id = ?', [params.id])
+    await Promise.all([invalidateHomeCache(), invalidateEdgeCache([CACHE_KEYS.ADMIN_STATS])])
     return NextResponse.json({ success: true })
   } catch (error: any) {
     return NextResponse.json({ error: error.message }, { status: 500 })

@@ -3,6 +3,8 @@ import { NextRequest, NextResponse } from 'next/server'
 import { executeQuery } from '@/lib/db'
 import { normalizeProductData } from '@/lib/image-url'
 import { isAdminSession } from '@/lib/admin-auth'
+import { invalidateHomeCache } from '@/lib/home-data'
+import { CACHE_KEYS, invalidateEdgeCache } from '@/lib/edge-cache'
 
 export const dynamic = 'force-dynamic'
 
@@ -35,7 +37,7 @@ export async function GET(request: NextRequest) {
       ? 'SELECT * FROM products ORDER BY createdAt DESC'
       : 'SELECT * FROM products WHERE isActive = 1 ORDER BY createdAt DESC'
 
-    const ratingsSql = 'SELECT productId, ROUND(AVG(rating),1) AS avgRating, COUNT(id) AS reviewCount FROM reviews GROUP BY productId'
+    const ratingsSql = 'SELECT productId, ROUND(AVG(rating),1) AS avgRating, COUNT(*) AS reviewCount FROM reviews GROUP BY productId'
 
     let productRows: any[] = []
 
@@ -190,6 +192,8 @@ export async function POST(request: NextRequest) {
         })
       })
     }
+
+    await Promise.all([invalidateHomeCache(), invalidateEdgeCache([CACHE_KEYS.ADMIN_STATS])])
 
     return NextResponse.json({ success: true, id, slug }, { status: 201 })
   } catch (error: any) {

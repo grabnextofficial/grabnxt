@@ -4,6 +4,7 @@ import { executeQuery } from '@/lib/db'
 import { sendOrderSuccessEmail, sendOrderFailedEmail } from '@/lib/brevo'
 import { isAdminSession } from '@/lib/admin-auth'
 import { evaluateCouponForItems, type CouponCartItem } from '@/lib/coupon-utils'
+import { CACHE_KEYS, invalidateEdgeCache } from '@/lib/edge-cache'
 
 export const dynamic = 'force-dynamic'
 
@@ -44,14 +45,26 @@ export async function GET(request: NextRequest) {
 
     const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : ''
 
-    // Get total count for pagination metadata
+    // Get total count for pagination metadata (O(1) via stats_summary when unfiltered)
     let totalCount = 0
     try {
-      const countResult = await executeQuery(
-        `SELECT COUNT(*) as cnt FROM orders o ${whereClause}`,
-        queryParams
-      ) as any[]
-      totalCount = countResult?.[0]?.cnt ?? 0
+      let resolvedFromSummary = false
+      if (!whereClause) {
+        const summary = await executeQuery(
+          "SELECT totalOrders FROM stats_summary WHERE id = 'global' LIMIT 1"
+        ).catch(() => null) as any[]
+        if (summary?.[0]?.totalOrders !== undefined) {
+          totalCount = Number(summary[0].totalOrders)
+          resolvedFromSummary = true
+        }
+      }
+      if (!resolvedFromSummary) {
+        const countResult = await executeQuery(
+          `SELECT COUNT(*) as cnt FROM orders o ${whereClause}`,
+          queryParams
+        ) as any[]
+        totalCount = countResult?.[0]?.cnt ?? 0
+      }
     } catch {
       // Non-fatal — pagination metadata won't be available
     }
@@ -281,6 +294,8 @@ export async function POST(request: NextRequest) {
       catch (e: any) { console.error(`[Email Failure] Free Order ${id}:`, e.message) }
     }
 
+    await invalidateEdgeCache([CACHE_KEYS.ADMIN_STATS])
+
     return NextResponse.json({
       success: true, id,
       totalAmount: serverVerifiedTotal,
@@ -341,6 +356,8 @@ export async function PATCH(request: NextRequest) {
       try { emailRes = await sendOrderFailedEmail(id, reason) }
       catch (e: any) { console.error(`[Email Failure] Order ${id}:`, e.message) }
     }
+
+    await invalidateEdgeCache([CACHE_KEYS.ADMIN_STATS])
 
     return NextResponse.json({
       success: true,

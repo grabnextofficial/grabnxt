@@ -84,7 +84,7 @@ export async function resolveActivePixelId(explicitPixelId?: string | null): Pro
   if (typeof window === "undefined") return FB_PIXEL_ID
 
   if (!primaryPixelPromise) {
-    primaryPixelPromise = fetch("/api/pixels", { cache: "no-store" })
+    primaryPixelPromise = fetch("/api/pixels")
       .then((res) => (res.ok ? res.json() : []))
       .then((pixels: any[]) => {
         if (!Array.isArray(pixels)) return ""

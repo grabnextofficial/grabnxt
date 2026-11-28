@@ -1,6 +1,7 @@
 export const runtime = 'edge'
 import { NextRequest, NextResponse } from 'next/server'
 import { executeQuery } from '@/lib/db'
+import { invalidateHomeCache } from '@/lib/home-data'
 
 export const dynamic = 'force-dynamic'
 
@@ -58,6 +59,8 @@ export async function POST(request: NextRequest) {
             'INSERT INTO reviews (id, productId, userId, userName, rating, comment, createdAt) VALUES (?, ?, ?, ?, ?, ?, ?)',
             [id, data.productId, data.userId || null, data.userName, data.rating, data.comment || '', now]
         )
+
+        await invalidateHomeCache()
 
         return NextResponse.json({ success: true, id }, { status: 201 })
     } catch (error: any) {

@@ -49,13 +49,25 @@ export async function GET(request: NextRequest) {
 
     const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : ''
 
-    // Total count for pagination
+    // Total count for pagination (O(1) via stats_summary when unfiltered)
     let totalCount = 0
     try {
-      const cnt = await executeQuery(
-        `SELECT COUNT(*) as cnt FROM users ${whereClause}`, params
-      ) as any[]
-      totalCount = cnt?.[0]?.cnt ?? 0
+      let resolvedFromSummary = false
+      if (!whereClause) {
+        const summary = await executeQuery(
+          "SELECT totalUsers FROM stats_summary WHERE id = 'global' LIMIT 1"
+        ).catch(() => null) as any[]
+        if (summary?.[0]?.totalUsers !== undefined) {
+          totalCount = Number(summary[0].totalUsers)
+          resolvedFromSummary = true
+        }
+      }
+      if (!resolvedFromSummary) {
+        const cnt = await executeQuery(
+          `SELECT COUNT(*) as cnt FROM users ${whereClause}`, params
+        ) as any[]
+        totalCount = cnt?.[0]?.cnt ?? 0
+      }
     } catch {}
 
     let users: any[]

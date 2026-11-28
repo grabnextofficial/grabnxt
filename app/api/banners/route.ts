@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { executeQuery } from '@/lib/db'
 import { normalizeImageUrl } from '@/lib/image-url'
 import { isAdminSession } from '@/lib/admin-auth'
+import { invalidateHomeCache } from '@/lib/home-data'
 
 export const dynamic = 'force-dynamic'
 
@@ -56,6 +57,8 @@ export async function POST(request: NextRequest) {
                 now,
             ]
         )
+
+        await invalidateHomeCache()
 
         return NextResponse.json({ success: true, id })
     } catch (error: any) {
