@@ -90,6 +90,7 @@ export function AdminWhatsAppSendModal({
           phone: phone.trim(),
           message: message.trim(),
           type: orderType,
+          discountPercent: orderType === "pending" ? customDiscount : undefined,
         }),
       })
       const data = await res.json().catch(() => ({}))
@@ -289,7 +290,7 @@ export function AdminWhatsAppSendModal({
               disabled={!isPhoneValid || recalculating || sendingOpenWA}
               className="text-xs font-semibold rounded-xl flex items-center gap-1.5 border-gray-300 text-gray-700"
             >
-              <span>wa.me</span>
+              <span>Manual wa.me</span>
               <ExternalLink className="h-3 w-3 opacity-80" />
             </Button>
             <Button
@@ -299,7 +300,7 @@ export function AdminWhatsAppSendModal({
               className="bg-[#25D366] hover:bg-[#20bd5a] text-white font-bold text-xs px-4 py-2.5 rounded-xl flex items-center gap-2 shadow-xs transition-all disabled:opacity-50"
             >
               {sendingOpenWA ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-              <span>{sendingOpenWA ? "Sending..." : "Send via OpenWA"}</span>
+              <span>{sendingOpenWA ? "Sending..." : "Send via OpenWA (API)"}</span>
             </Button>
           </div>
         </div>

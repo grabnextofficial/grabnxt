@@ -125,15 +125,17 @@ export async function GET(
 
       const template = settingsMap['whatsapp_pending_template'] || DEFAULT_PENDING_TEMPLATE
 
-      message = template
-        .replace(/{{name}}/g, customerName)
-        .replace(/{{order_id}}/g, String(order.id))
-        .replace(/{{products}}/g, productNames)
-        .replace(/{{original_amount}}/g, `₹${originalTotal.toLocaleString('en-IN')}`)
-        .replace(/{{amount}}/g, `₹${discountedTotal.toLocaleString('en-IN')}`)
-        .replace(/{{discount}}/g, `${activeDiscountPercent}%`)
-        .replace(/{{recovery_link}}/g, recoveryLink)
-        .replace(/{{site_name}}/g, siteName)
+      message = buildOrderRecoveryMessage({
+        template,
+        customerName,
+        orderId: String(order.id),
+        productNames,
+        originalAmount: originalTotal,
+        discountedAmount: discountedTotal,
+        discountPercent: activeDiscountPercent,
+        recoveryLink,
+        siteName,
+      })
     } else {
       // Paid order: generate direct download links using Admin's saved template
       const successUrl = `${appUrl}/checkout/success?orderId=${encodeURIComponent(order.id)}`
@@ -242,7 +244,11 @@ export async function POST(
         try { items = Array.isArray(order.items) ? order.items : JSON.parse(order.items || '[]') } catch {}
         const productNames = items.map((it: any) => it.title || it.name).filter(Boolean).join(', ') || 'Digital Products'
         const originalTotal = Number(order.totalAmount || 0)
-        const discountPercent = config.recoveryDiscountPercent
+        const requestedDiscount = body?.discountPercent
+        const discountPercent =
+          requestedDiscount !== undefined && requestedDiscount !== null && !isNaN(Number(requestedDiscount))
+            ? Math.max(0, Math.min(90, Number(requestedDiscount)))
+            : config.recoveryDiscountPercent
         const discountAmount = discountPercent > 0 ? Math.max(1, Math.round(originalTotal * (discountPercent / 100))) : 0
         const discountedTotal = Math.max(1, originalTotal - discountAmount)
 

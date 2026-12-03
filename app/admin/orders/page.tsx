@@ -87,7 +87,16 @@ function OrderRow({
 }: {
   order: any
   onStatusChange: (id: string, status: string) => void
-  onWhatsAppUpdated: (id: string, updates: { userPhone?: string; whatsappStatus?: string; whatsappSentAt?: number | null; whatsappError?: string | null }) => void
+  onWhatsAppUpdated: (
+    id: string,
+    updates: {
+      userPhone?: string
+      whatsappStatus?: string
+      whatsappSentAt?: number | null
+      whatsappError?: string | null
+      whatsappReminderSentAt?: number | null
+    }
+  ) => void
 }) {
   const [expanded, setExpanded] = useState(false)
   const [updatingStatus, setUpdatingStatus] = useState(false)
@@ -220,10 +229,10 @@ function OrderRow({
     }
   }
 
-  const handleOpenWAResend = async () => {
+  const handleOpenWASend = async (type: "paid" | "pending") => {
     if (!order.id) return
     if (!order.userPhone) {
-      await handleTriggerWhatsApp("paid", true)
+      await handleTriggerWhatsApp(type, true)
       return
     }
     setResendingOpenWA(true)
@@ -231,14 +240,16 @@ function OrderRow({
       const res = await fetch(`/api/orders/${order.id}/whatsapp`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({}),
+        body: JSON.stringify({ type }),
       })
       const data = await res.json().catch(() => ({}))
       if (!res.ok || !data.success) {
-        onWhatsAppUpdated(order.id, {
-          whatsappStatus: "failed",
-          whatsappError: data.error || "Send failed",
-        })
+        if (type === "paid") {
+          onWhatsAppUpdated(order.id, {
+            whatsappStatus: "failed",
+            whatsappError: data.error || "Send failed",
+          })
+        }
         toast({
           title: "OpenWA Send Failed",
           description: data.error || "Could not send message via OpenWA",
@@ -246,14 +257,26 @@ function OrderRow({
         })
         return
       }
-      onWhatsAppUpdated(order.id, {
-        whatsappStatus: "sent",
-        whatsappSentAt: data.whatsappSentAt || Date.now(),
-        whatsappError: null,
-      })
+
+      const sentTs = data.whatsappSentAt || Date.now()
+      if (type === "paid") {
+        onWhatsAppUpdated(order.id, {
+          whatsappStatus: "sent",
+          whatsappSentAt: sentTs,
+          whatsappError: null,
+        })
+      } else {
+        onWhatsAppUpdated(order.id, {
+          whatsappReminderSentAt: sentTs,
+        })
+      }
+
       toast({
-        title: "WhatsApp Sent via OpenWA",
-        description: `Product download links sent to +${data.phone}`,
+        title: type === "paid" ? "WhatsApp Sent via OpenWA" : "Recovery WhatsApp Sent via OpenWA",
+        description:
+          type === "paid"
+            ? `Product download links sent to +${data.phone}`
+            : `Order recovery link sent to +${data.phone}`,
       })
     } catch (e: any) {
       toast({ title: "OpenWA Error", description: e.message, variant: "destructive" })
@@ -318,46 +341,51 @@ function OrderRow({
         {/* Status */}
         <div className="flex flex-col items-end gap-1">
           <StatusBadge status={order.status} />
-          {(order.status === "paid" || order.status === "completed") && (
+          {(order.status === "paid" || order.status === "completed") ? (
             <WhatsAppStatusBadge
               status={order.whatsappStatus}
               sentAt={order.whatsappSentAt}
               error={order.whatsappError}
             />
-          )}
+          ) : order.whatsappReminderSentAt ? (
+            <span
+              title={`Recovery Sent: ${formatDateTime(order.whatsappReminderSentAt)}`}
+              className="inline-flex items-center text-[11px] font-bold px-2 py-0.5 rounded-full border bg-emerald-100 text-emerald-700 border-emerald-200"
+            >
+              WA: Reminder Sent
+            </span>
+          ) : null}
         </div>
 
-        {/* 1-Click WhatsApp Quick Action */}
+        {/* 1-Click WhatsApp Quick Action (Direct OpenWA API) */}
         <button
           type="button"
           onClick={(e) => {
             e.stopPropagation()
             const isOrderPaid = order.status === "paid" || order.status === "completed"
-            if (isOrderPaid) {
-              handleOpenWAResend()
-            } else {
-              handleTriggerWhatsApp("pending")
-            }
+            handleOpenWASend(isOrderPaid ? "paid" : "pending")
           }}
           disabled={loadingWhatsApp || resendingOpenWA}
           title={
             order.status === "paid" || order.status === "completed"
-              ? "Send / Resend Downloads via OpenWA"
-              : "Send WhatsApp Follow-up (Discount Link)"
+              ? "Send / Resend Downloads via OpenWA API"
+              : "Send Recovery Follow-up via OpenWA API"
           }
           className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-xs font-bold transition-all shadow-2xs hover:scale-102"
         >
           {loadingWhatsApp || resendingOpenWA ? (
             <Loader2 className="h-3.5 w-3.5 animate-spin text-[#25D366]" />
           ) : (
-            <MessageCircle className="h-3.5 w-3.5 text-[#25D366]" />
+            <Send className="h-3.5 w-3.5 text-[#25D366]" />
           )}
           <span className="hidden sm:inline">
             {order.status === "paid" || order.status === "completed"
               ? order.whatsappStatus === "sent"
                 ? "Resend WA"
                 : "Send WA"
-              : "WA Follow-up"}
+              : order.whatsappReminderSentAt
+              ? "Resend Recovery"
+              : "Send Recovery"}
           </span>
         </button>
 
@@ -436,41 +464,65 @@ function OrderRow({
                   </div>
                 </div>
 
-                {/* WhatsApp Follow-up & Delivery Actions */}
-                <div className="pt-3 border-t border-gray-100 space-y-2">
+                {/* WhatsApp Follow-up & Delivery Actions (Direct OpenWA API on top, Manual wa.me below) */}
+                <div className="pt-3 border-t border-gray-100 space-y-2.5">
                   {(order.status === "pending" || order.status === "failed") ? (
-                    <div>
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between text-xs bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5">
+                        <span className="font-semibold text-slate-600">Recovery WhatsApp:</span>
+                        <div className="flex items-center gap-2">
+                          <span
+                            className={`inline-flex items-center text-[11px] font-bold px-2 py-0.5 rounded-full border ${
+                              order.whatsappReminderSentAt
+                                ? "bg-emerald-100 text-emerald-700 border-emerald-200"
+                                : "bg-amber-100 text-amber-700 border-amber-200"
+                            }`}
+                          >
+                            {order.whatsappReminderSentAt ? "Sent" : "Not Sent"}
+                          </span>
+                          {order.whatsappReminderSentAt && (
+                            <span className="text-[10px] text-slate-500">
+                              {formatDateTime(order.whatsappReminderSentAt)}
+                            </span>
+                          )}
+                        </div>
+                      </div>
                       <div className="flex gap-1.5">
                         <button
                           type="button"
-                          onClick={() => handleTriggerWhatsApp("pending")}
-                          disabled={loadingWhatsApp}
+                          onClick={() => handleOpenWASend("pending")}
+                          disabled={resendingOpenWA || loadingWhatsApp}
                           className="flex-1 text-xs font-bold py-2.5 px-3 rounded-lg bg-[#25D366] hover:bg-[#20bd5a] text-white flex items-center justify-center gap-1.5 shadow-xs transition-colors cursor-pointer disabled:opacity-50"
                         >
-                          {loadingWhatsApp ? (
+                          {resendingOpenWA ? (
                             <>
                               <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                              <span>Generating WhatsApp Link...</span>
+                              <span>Sending via OpenWA...</span>
                             </>
                           ) : (
                             <>
-                              <MessageCircle className="h-4 w-4" />
-                              <span>💬 WhatsApp Follow-up (Discount Link)</span>
+                              <Send className="h-3.5 w-3.5" />
+                              <span>
+                                {order.whatsappReminderSentAt
+                                  ? "Resend Recovery (OpenWA API)"
+                                  : "Send Recovery on WhatsApp (OpenWA API)"}
+                              </span>
                             </>
                           )}
                         </button>
                         <button
                           type="button"
                           onClick={() => handleTriggerWhatsApp("pending", true)}
-                          disabled={loadingWhatsApp}
-                          title="Preview or edit message before sending"
+                          disabled={loadingWhatsApp || resendingOpenWA}
+                          title="Edit phone, discount, or message before sending"
                           className="px-2.5 py-2 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-700 border border-gray-200 text-xs font-semibold flex items-center gap-1 transition-colors"
                         >
                           <Eye className="h-3.5 w-3.5" />
+                          <span>Edit</span>
                         </button>
                       </div>
-                      <p className="text-[10px] text-gray-500 mt-1 text-center">
-                        Sends short recovery link with custom discount to {order.userPhone || "customer's WhatsApp"}
+                      <p className="text-[10px] text-gray-500 text-center">
+                        Sends your saved Pending Template via OpenWA API to {order.userPhone || "customer's WhatsApp"}
                       </p>
                     </div>
                   ) : (
@@ -498,7 +550,7 @@ function OrderRow({
                       <div className="flex gap-1.5">
                         <button
                           type="button"
-                          onClick={handleOpenWAResend}
+                          onClick={() => handleOpenWASend("paid")}
                           disabled={resendingOpenWA || loadingWhatsApp}
                           className="flex-1 text-xs font-bold py-2.5 px-3 rounded-lg bg-[#25D366] hover:bg-[#20bd5a] text-white flex items-center justify-center gap-1.5 shadow-xs transition-colors cursor-pointer disabled:opacity-50"
                         >
@@ -510,7 +562,11 @@ function OrderRow({
                           ) : (
                             <>
                               <Send className="h-3.5 w-3.5" />
-                              <span>{order.whatsappStatus === "sent" ? "Resend on WhatsApp" : "Send on WhatsApp (OpenWA)"}</span>
+                              <span>
+                                {order.whatsappStatus === "sent"
+                                  ? "Resend on WhatsApp (OpenWA API)"
+                                  : "Send on WhatsApp (OpenWA API)"}
+                              </span>
                             </>
                           )}
                         </button>
@@ -525,14 +581,14 @@ function OrderRow({
                           <span>Edit</span>
                         </button>
                       </div>
-                      <p className="text-[10px] text-gray-500 mt-1 text-center">
-                        Sends direct download links to {order.userPhone || "customer's WhatsApp"} via OpenWA (use Edit to fix phone typo)
+                      <p className="text-[10px] text-gray-500 text-center">
+                        Sends your saved Paid Template with download links via OpenWA API to {order.userPhone || "customer's WhatsApp"}
                       </p>
                     </div>
                   )}
 
                   {(order.status === "paid" || order.status === "completed") && (
-                    <div className="pt-1.5">
+                    <div className="pt-1">
                       <button
                         type="button"
                         onClick={handleSendEmail}
@@ -556,6 +612,28 @@ function OrderRow({
                       </p>
                     </div>
                   )}
+
+                  {/* Manual wa.me Fallback (placed below Direct API) */}
+                  <div className="pt-2 border-t border-dashed border-gray-200">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleTriggerWhatsApp(
+                          order.status === "paid" || order.status === "completed" ? "paid" : "pending",
+                          false
+                        )
+                      }
+                      disabled={loadingWhatsApp || resendingOpenWA}
+                      className="w-full text-[11px] font-semibold py-2 px-3 rounded-lg bg-white hover:bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                      {loadingWhatsApp ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <ExternalLink className="h-3.5 w-3.5" />
+                      )}
+                      <span>Manual Open in WhatsApp (wa.me fallback)</span>
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>
@@ -667,9 +745,15 @@ function OrderRow({
           onOpenWASent={(info) => {
             onWhatsAppUpdated(order.id, {
               userPhone: info.phone || order.userPhone,
-              whatsappStatus: info.whatsappStatus,
-              whatsappSentAt: info.whatsappSentAt,
-              whatsappError: null,
+              ...(sendModalData.type === "paid"
+                ? {
+                    whatsappStatus: info.whatsappStatus,
+                    whatsappSentAt: info.whatsappSentAt,
+                    whatsappError: null,
+                  }
+                : {
+                    whatsappReminderSentAt: info.whatsappSentAt,
+                  }),
             })
           }}
         />
@@ -779,7 +863,13 @@ export default function AdminOrdersPage() {
 
   const handleWhatsAppUpdated = (
     id: string,
-    updates: { userPhone?: string; whatsappStatus?: string; whatsappSentAt?: number | null; whatsappError?: string | null }
+    updates: {
+      userPhone?: string
+      whatsappStatus?: string
+      whatsappSentAt?: number | null
+      whatsappError?: string | null
+      whatsappReminderSentAt?: number | null
+    }
   ) => {
     const patch = (o: any) => (o.id === id ? { ...o, ...updates } : o)
     setOrders((prev) => prev.map(patch))

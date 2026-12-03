@@ -337,7 +337,7 @@ export async function deliverOrderOnWhatsApp(
       return { ok: false, orderId: '', status: 'failed', error: 'Order ID is required' }
     }
 
-    const config = await getOpenWAConfig(Boolean(options?.forceResend))
+    const config = await getOpenWAConfig(true)
 
     // 1. Feature toggle check for automatic deliveries
     if (!options?.forceResend && !config.enabled) {

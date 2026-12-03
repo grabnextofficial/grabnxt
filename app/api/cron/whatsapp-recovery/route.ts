@@ -68,7 +68,7 @@ async function handleRecoveryRun(request: NextRequest) {
     const url = new URL(request.url)
     const dryRun = url.searchParams.get('dryRun') === '1'
 
-    const config = await getOpenWAConfig()
+    const config = await getOpenWAConfig(true)
     if (!config.enabled) {
       return NextResponse.json({
         success: false,
