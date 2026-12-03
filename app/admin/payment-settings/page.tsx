@@ -639,12 +639,12 @@ export default function PaymentSettingsPage() {
 
                                 <div className="space-y-1.5">
                                     <Label htmlFor="openwaSessionId" className="text-xs font-semibold">
-                                        OpenWA Session ID
+                                        OpenWA Session ID (UUID or exact Session Name)
                                     </Label>
                                     <Input
                                         id="openwaSessionId"
                                         type="text"
-                                        placeholder="grabnext-main"
+                                        placeholder="e.g. e871fb66-... or grabnext"
                                         value={openwaSessionId}
                                         onChange={(e) => setOpenwaSessionId(e.target.value)}
                                         className="font-mono text-sm"
@@ -742,13 +742,46 @@ export default function PaymentSettingsPage() {
                                         <p className="text-[10px] uppercase font-bold text-slate-400">Session State (/api/sessions)</p>
                                         <p className="font-bold text-slate-800 mt-0.5">
                                             {openwaHealth.matchedSession
-                                                ? `${openwaHealth.matchedSession.status}${openwaHealth.matchedSession.phoneNumber ? ` (${openwaHealth.matchedSession.phoneNumber})` : ""}`
+                                                ? `${openwaHealth.matchedSession.status}${openwaHealth.matchedSession.name ? ` (${openwaHealth.matchedSession.name})` : ""}${openwaHealth.matchedSession.phoneNumber ? ` • ${openwaHealth.matchedSession.phoneNumber}` : ""}`
                                                 : openwaHealth.sessions?.length > 0
-                                                ? `${openwaHealth.sessions.length} session(s) found (ID mismatch)`
+                                                ? `${openwaHealth.sessions.length} session(s) found (click Use ID below)`
                                                 : "No active sessions"}
                                         </p>
                                     </div>
                                 </div>
+                                {Array.isArray(openwaHealth.sessions) && openwaHealth.sessions.length > 0 && (
+                                    <div className="pt-2 space-y-1.5">
+                                        <p className="text-[10px] uppercase font-bold text-slate-400">Detected OpenWA Sessions</p>
+                                        <div className="space-y-1.5">
+                                            {openwaHealth.sessions.map((s: any) => (
+                                                <div key={s.id} className="flex flex-wrap items-center justify-between gap-2 p-2 rounded-lg bg-slate-50 border border-slate-200">
+                                                    <div className="min-w-0">
+                                                        <span className="font-bold text-slate-800">{s.name || s.pushName || "Session"}</span>
+                                                        <span className="ml-2 text-[11px] font-semibold text-emerald-700 bg-emerald-100 px-1.5 py-0.5 rounded">
+                                                            {s.status}
+                                                        </span>
+                                                        {s.phoneNumber && (
+                                                            <span className="ml-2 font-mono text-[11px] text-slate-600">{s.phoneNumber}</span>
+                                                        )}
+                                                        <p className="font-mono text-[11px] text-slate-500 truncate mt-0.5">{s.id}</p>
+                                                    </div>
+                                                    <Button
+                                                        type="button"
+                                                        size="sm"
+                                                        variant="outline"
+                                                        className="h-7 text-xs"
+                                                        onClick={() => {
+                                                            setOpenwaSessionId(s.id)
+                                                            toast({ title: "Session UUID selected", description: "Click 'Save OpenWA Settings' to persist." })
+                                                        }}
+                                                    >
+                                                        Use This ID
+                                                    </Button>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </div>
+                                )}
                                 {openwaHealth.error && (
                                     <p className="text-red-600 font-medium pt-1">
                                         Status Notice: {openwaHealth.error}

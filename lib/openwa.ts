@@ -61,9 +61,65 @@ let _cachedConfig: OpenWAConfig | null = null
 let _cachedConfigAt = 0
 const CONFIG_CACHE_TTL_MS = 30_000
 
+const _resolvedSessionCache = new Map<string, { id: string; expiresAt: number }>()
+
 export function clearOpenWAConfigCache(): void {
   _cachedConfig = null
   _cachedConfigAt = 0
+  _resolvedSessionCache.clear()
+}
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/**
+ * Resolves a session name (e.g. "grabnext") to its OpenWA UUID id if needed.
+ * Uses zero extra requests when sessionId is already a UUID, and caches resolved mappings for 60s.
+ */
+async function resolveOpenWASessionId(config: OpenWAConfig): Promise<string> {
+  const raw = (config.sessionId || '').trim()
+  if (!raw) return ''
+  if (UUID_REGEX.test(raw)) return raw
+
+  const cacheKey = `${config.baseUrl}::${raw.toLowerCase()}`
+  const cached = _resolvedSessionCache.get(cacheKey)
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.id
+  }
+
+  try {
+    const res = await fetchWithTimeout(
+      `${config.baseUrl}/api/sessions`,
+      { method: 'GET', headers: { 'X-API-Key': config.apiKey } },
+      8000
+    )
+    if (res.ok) {
+      const data: any = await res.json().catch(() => null)
+      const list = Array.isArray(data)
+        ? data
+        : Array.isArray(data?.sessions)
+        ? data.sessions
+        : Array.isArray(data?.data)
+        ? data.data
+        : Array.isArray(data?.value)
+        ? data.value
+        : []
+
+      const match = list.find(
+        (s: any) =>
+          String(s.id || '').trim() === raw ||
+          String(s.name || '').trim().toLowerCase() === raw.toLowerCase()
+      )
+      if (match?.id) {
+        const resolvedId = String(match.id).trim()
+        _resolvedSessionCache.set(cacheKey, { id: resolvedId, expiresAt: Date.now() + 60_000 })
+        return resolvedId
+      }
+    }
+  } catch (err) {
+    console.warn('[OpenWA] Could not resolve session name to UUID:', err)
+  }
+
+  return raw
 }
 
 /**
@@ -213,10 +269,19 @@ async function requestOpenWAWithRetry(
         return { ok: true, status: res.status, data }
       }
 
-      lastError =
+      const detailText =
+        typeof data === 'object' && data && Array.isArray(data.details)
+          ? data.details.map((d: any) => d?.message || JSON.stringify(d)).join(', ')
+          : typeof data === 'object' && data && typeof data.details === 'string'
+          ? data.details
+          : ''
+
+      const baseMsg =
         (typeof data === 'object' && data && (data.error || data.message)) ||
         (typeof data === 'string' && data) ||
         `HTTP ${res.status}`
+
+      lastError = detailText ? `${baseMsg}: ${detailText}` : String(baseMsg)
 
       // Retry only on transient 5xx responses
       if (res.status < 500 || attempt === 1) {
@@ -266,7 +331,8 @@ export async function sendWhatsAppText(params: {
       return { ok: false, error: 'Message text cannot be empty' }
     }
 
-    const endpoint = `${config.baseUrl}/api/sessions/${encodeURIComponent(config.sessionId)}/messages/send-text`
+    const resolvedSessionId = await resolveOpenWASessionId(config)
+    const endpoint = `${config.baseUrl}/api/sessions/${encodeURIComponent(resolvedSessionId)}/messages/send-text`
     const result = await requestOpenWAWithRetry(
       endpoint,
       {
@@ -339,8 +405,9 @@ export async function sendWhatsAppMedia(params: {
       return { ok: false, error: `Invalid WhatsApp phone number: ${params.phone}` }
     }
 
+    const resolvedSessionId = await resolveOpenWASessionId(config)
     const mediaAction = params.type === 'image' ? 'send-image' : 'send-document'
-    const endpoint = `${config.baseUrl}/api/sessions/${encodeURIComponent(config.sessionId)}/messages/${mediaAction}`
+    const endpoint = `${config.baseUrl}/api/sessions/${encodeURIComponent(resolvedSessionId)}/messages/${mediaAction}`
 
     const body: Record<string, string> = {
       chatId: normalized.chatId,
@@ -406,7 +473,8 @@ export async function checkWhatsAppContact(phone: string, timeoutMs = 8000): Pro
     if (!normalized) {
       return { ok: false, error: 'Invalid phone number' }
     }
-    const url = `${config.baseUrl}/api/sessions/${encodeURIComponent(config.sessionId)}/contacts/check/${normalized.digits}`
+    const resolvedSessionId = await resolveOpenWASessionId(config)
+    const url = `${config.baseUrl}/api/sessions/${encodeURIComponent(resolvedSessionId)}/contacts/check/${normalized.digits}`
     const res = await fetchWithTimeout(
       url,
       {
@@ -484,17 +552,25 @@ export async function getOpenWAHealth(forceRefresh = true) {
       ? sessionsRes.data.sessions
       : Array.isArray(sessionsRes.data?.data)
       ? sessionsRes.data.data
+      : Array.isArray(sessionsRes.data?.value)
+      ? sessionsRes.data.value
       : []
 
     const sessions = rawSessions.map((s: any) => ({
-      id: s.id || s.sessionId || s.name || '',
+      id: s.id || s.sessionId || '',
+      name: s.name || null,
       status: s.status || s.state || (s.connected ? 'connected' : 'unknown'),
       phoneNumber: s.phoneNumber || s.phone || s.me?.id || null,
       pushName: s.pushName || s.name || null,
     }))
 
+    const targetLower = (config.sessionId || '').trim().toLowerCase()
     const matchedSession =
-      sessions.find((s: any) => s.id && config.sessionId && s.id === config.sessionId) || null
+      sessions.find(
+        (s: any) =>
+          (s.id && config.sessionId && s.id === config.sessionId) ||
+          (s.name && targetLower && String(s.name).toLowerCase() === targetLower)
+      ) || null
 
     return {
       ...baseInfo,
