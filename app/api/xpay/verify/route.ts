@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getRequestContext } from '@cloudflare/next-on-pages'
 import { executeQuery } from '@/lib/db'
 import { sendOrderSuccessEmail } from '@/lib/brevo'
+import { triggerWhatsAppDeliveryAsync } from '@/lib/whatsapp-delivery'
 
 export const dynamic = 'force-dynamic'
 
@@ -248,6 +249,9 @@ export async function POST(request: NextRequest) {
         } catch (e: any) {
             console.error(`[XPay Verify] Email notification error for order ${orderId}:`, e.message)
         }
+
+        // 8. Trigger non-blocking idempotent WhatsApp delivery via OpenWA
+        triggerWhatsAppDeliveryAsync(orderId)
 
         return NextResponse.json({
             success: true,

@@ -31,6 +31,18 @@ interface CloudflareEnv {
   NEXT_PUBLIC_ADMIN_EMAIL?: string;
   TELEGRAM_BOT_TOKEN?: string;
   TELEGRAM_CHAT_ID?: string;
+  OPENWA_BASE_URL?: string;
+  OPENWA_API_KEY?: string;
+  OPENWA_SESSION_ID?: string;
+  WHATSAPP_DELIVERY_ENABLED?: string;
+  WHATSAPP_NUMBER?: string;
+  CRON_SECRET?: string;
+  INTERNAL_API_SECRET?: string;
+  RAZORPAY_WEBHOOK_SECRET?: string;
+  RAZORPAY_KEY_SECRET?: string;
+  NEXT_PUBLIC_RAZORPAY_KEY_ID?: string;
+  XPAY_API_KEY?: string;
+  XPAY_API_SECRET?: string;
 }
 
 declare module 'backblaze-b2';

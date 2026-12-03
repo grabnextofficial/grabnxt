@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { getRequestContext } from '@cloudflare/next-on-pages'
 import { executeQuery } from '@/lib/db'
 import { sendOrderSuccessEmail } from '@/lib/brevo'
+import { triggerWhatsAppDeliveryAsync } from '@/lib/whatsapp-delivery'
 
 export const dynamic = 'force-dynamic'
 
@@ -128,6 +129,9 @@ export async function POST(request: NextRequest) {
         } catch (e: any) {
             console.error(`[XPay Webhook] Email dispatch error for ${grabnextOrderId}:`, e.message)
         }
+
+        // Non-blocking idempotent WhatsApp delivery via OpenWA
+        triggerWhatsAppDeliveryAsync(grabnextOrderId)
 
         return NextResponse.json({
             received: true,

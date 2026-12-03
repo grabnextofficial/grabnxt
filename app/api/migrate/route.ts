@@ -11,6 +11,14 @@ export async function GET() {
         "ALTER TABLE products ADD COLUMN slug TEXT;",
         "ALTER TABLE products ADD COLUMN images TEXT;",
         "ALTER TABLE products ADD COLUMN displayOrder INTEGER DEFAULT 0;",
+        "ALTER TABLE products ADD COLUMN setupNote TEXT;",
+        "ALTER TABLE orders ADD COLUMN whatsappStatus TEXT DEFAULT 'pending';",
+        "ALTER TABLE orders ADD COLUMN whatsappSentAt INTEGER;",
+        "ALTER TABLE orders ADD COLUMN whatsappMessageId TEXT;",
+        "ALTER TABLE orders ADD COLUMN whatsappError TEXT;",
+        "ALTER TABLE orders ADD COLUMN whatsappReminderSentAt INTEGER;",
+        "CREATE INDEX IF NOT EXISTS idx_orders_whatsappStatus ON orders(whatsappStatus);",
+        "CREATE INDEX IF NOT EXISTS idx_orders_status_reminder ON orders(status, whatsappReminderSentAt, createdAt);",
         
         // Also create missing tables just in case
         `CREATE TABLE IF NOT EXISTS lp_analytics (

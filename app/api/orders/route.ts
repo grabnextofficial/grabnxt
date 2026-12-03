@@ -5,6 +5,7 @@ import { sendOrderSuccessEmail, sendOrderFailedEmail } from '@/lib/brevo'
 import { isAdminSession } from '@/lib/admin-auth'
 import { evaluateCouponForItems, type CouponCartItem } from '@/lib/coupon-utils'
 import { CACHE_KEYS, invalidateEdgeCache } from '@/lib/edge-cache'
+import { triggerWhatsAppDeliveryAsync } from '@/lib/whatsapp-delivery'
 
 export const dynamic = 'force-dynamic'
 
@@ -20,6 +21,7 @@ export async function GET(request: NextRequest) {
     const limit = Math.min(100, Math.max(1, parseInt(url.searchParams.get('limit') || '50', 10)))
     const offset = (page - 1) * limit
     const statusFilter = url.searchParams.get('status') || ''
+    const waFilter = url.searchParams.get('whatsappStatus') || ''
     const searchQuery  = url.searchParams.get('search')  || ''
 
     // Build dynamic WHERE clause safely (no string interpolation of user input)
@@ -29,6 +31,11 @@ export async function GET(request: NextRequest) {
     if (statusFilter && statusFilter !== 'all') {
       conditions.push('o.status = ?')
       queryParams.push(statusFilter)
+    }
+
+    if (waFilter && waFilter !== 'all') {
+      conditions.push("COALESCE(o.whatsappStatus, 'pending') = ?")
+      queryParams.push(waFilter)
     }
 
     if (searchQuery.trim()) {
@@ -76,7 +83,9 @@ export async function GET(request: NextRequest) {
         `SELECT
           o.id, o.userId, o.userName, o.userEmail, o.userPhone,
           o.items, o.totalAmount, o.status, o.paymentId,
-          o.couponCode, o.discountAmount, o.createdAt, o.updatedAt,
+          o.couponCode, o.discountAmount,
+          o.whatsappStatus, o.whatsappSentAt, o.whatsappMessageId, o.whatsappError, o.whatsappReminderSentAt,
+          o.createdAt, o.updatedAt,
           u.displayName AS u_name,
           u.email      AS u_email,
           u.phone      AS u_phone
@@ -116,6 +125,11 @@ export async function GET(request: NextRequest) {
         paymentId:     o.paymentId,
         couponCode:    o.couponCode,
         discountAmount: o.discountAmount,
+        whatsappStatus: o.whatsappStatus || 'pending',
+        whatsappSentAt: o.whatsappSentAt || null,
+        whatsappMessageId: o.whatsappMessageId || null,
+        whatsappError: o.whatsappError || null,
+        whatsappReminderSentAt: o.whatsappReminderSentAt || null,
         createdAt:     o.createdAt,
         updatedAt:     o.updatedAt,
       }
@@ -292,6 +306,7 @@ export async function POST(request: NextRequest) {
     if (initialStatus === 'paid') {
       try { emailRes = await sendOrderSuccessEmail(id) }
       catch (e: any) { console.error(`[Email Failure] Free Order ${id}:`, e.message) }
+      triggerWhatsAppDeliveryAsync(id)
     }
 
     await invalidateEdgeCache([CACHE_KEYS.ADMIN_STATS])
@@ -352,6 +367,7 @@ export async function PATCH(request: NextRequest) {
     if (newStatus === 'paid' || newStatus === 'completed') {
       try { emailRes = await sendOrderSuccessEmail(id) }
       catch (e: any) { console.error(`[Email Failure] Order ${id}:`, e.message) }
+      triggerWhatsAppDeliveryAsync(id)
     } else if (newStatus === 'failed') {
       try { emailRes = await sendOrderFailedEmail(id, reason) }
       catch (e: any) { console.error(`[Email Failure] Order ${id}:`, e.message) }

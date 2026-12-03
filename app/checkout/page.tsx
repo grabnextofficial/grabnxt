@@ -420,9 +420,17 @@ export default function CheckoutPage() {
 
   const normalizePhoneDigits = (raw: string): string => {
     const digits = raw.replace(/\D/g, "")
-    if (digits.length === 12 && digits.startsWith("91")) return digits.slice(2)
-    if (digits.length === 11 && digits.startsWith("0")) return digits.slice(1)
+    if (digits.length === 10 && /^[6-9]\d{9}$/.test(digits)) return `91${digits}`
+    if (digits.length === 11 && digits.startsWith("0") && /^[6-9]\d{9}$/.test(digits.slice(1))) return `91${digits.slice(1)}`
     return digits
+  }
+
+  const isValidWhatsAppPhone = (raw: string): boolean => {
+    const normalized = normalizePhoneDigits(raw)
+    if (normalized.length < 11 || normalized.length > 15 || normalized.startsWith("0")) return false
+    if (normalized.startsWith("91") && normalized.length !== 12) return false
+    if (normalized.startsWith("91") && !/^91[6-9]\d{9}$/.test(normalized)) return false
+    return true
   }
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -546,6 +554,7 @@ export default function CheckoutPage() {
 
           trackPurchase(
             {
+              order_id: orderId,
               value: finalPaidAmount,
               currency: "INR",
               content_ids: purchaseContentIds,
@@ -674,6 +683,7 @@ export default function CheckoutPage() {
 
           trackPurchase(
             {
+              order_id: orderId,
               value: paidAmount,
               currency: "INR",
               content_ids: purchaseContentIds,
@@ -717,14 +727,13 @@ export default function CheckoutPage() {
 
     const errors: { name?: string; phone?: string; email?: string } = {}
     const cleanName = formData.name.trim()
-    const cleanPhone = normalizePhoneDigits(formData.phone)
     const cleanEmail = formData.email.trim()
 
     if (cleanName.length < 2) {
       errors.name = "Please enter your full name"
     }
-    if (!/^[6-9]\d{9}$/.test(cleanPhone)) {
-      errors.phone = "Please enter a valid 10-digit Indian mobile number"
+    if (!isValidWhatsAppPhone(formData.phone)) {
+      errors.phone = "Enter a valid 10-digit WhatsApp number (or include country code, 11-15 digits)"
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
       errors.email = "Please enter a valid email address for instant delivery"
@@ -813,6 +822,7 @@ export default function CheckoutPage() {
         if (orderData.totalAmount === 0 || orderData.status === "paid") {
           trackPurchase(
             {
+              order_id: orderData.id,
               value: Number(orderData.totalAmount) || 0,
               currency: "INR",
               content_ids: activeItems.map((i) => i.productId),
@@ -825,6 +835,8 @@ export default function CheckoutPage() {
             {
               email: formData.email.trim() || undefined,
               phone: formData.phone.trim() || undefined,
+              firstName: formData.name.trim().split(" ")[0] || undefined,
+              lastName: formData.name.trim().split(" ").slice(1).join(" ") || undefined,
               external_id: userId || undefined,
             },
             resolvedPixelId
@@ -852,10 +864,13 @@ export default function CheckoutPage() {
           })),
         },
         {
-          email: formData.email || undefined,
-          phone: formData.phone || undefined,
+          email: formData.email.trim() || undefined,
+          phone: formData.phone.trim() || undefined,
+          firstName: formData.name.trim().split(" ")[0] || undefined,
+          lastName: formData.name.trim().split(" ").slice(1).join(" ") || undefined,
           external_id: user?.uid || undefined,
-        }
+        },
+        resolvedPixelId
       )
 
       // Open Gateway immediately
@@ -1130,9 +1145,8 @@ export default function CheckoutPage() {
                       type="tel"
                       inputMode="numeric"
                       autoComplete="tel"
-                      maxLength={14}
-                      pattern="(\+?91[\-\s]?)?[6-9][0-9]{9}"
-                      placeholder="10-digit mobile number"
+                      maxLength={18}
+                      placeholder="10-digit WhatsApp number (e.g. 9876543210)"
                       value={formData.phone}
                       onChange={handleInputChange}
                       required

@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button"
 import {
   Package, User, CreditCard, CalendarDays, ChevronDown, ChevronUp, ExternalLink,
   Download, Search, Filter, RefreshCw, Loader2, ShoppingBag, Phone, Mail, MapPin,
-  MessageCircle, MessageSquare, Check, Eye
+  MessageCircle, MessageSquare, Check, Eye, Send, AlertTriangle, Settings2
 } from "lucide-react"
 import Link from "next/link"
 import { DigitalProductViewer } from "@/components/digital-product-viewer"
@@ -41,10 +41,58 @@ function formatDateTime(ts: number | string) {
   })
 }
 
-function OrderRow({ order, onStatusChange }: { order: any; onStatusChange: (id: string, status: string) => void }) {
+function WhatsAppStatusBadge({
+  status,
+  sentAt,
+  error,
+}: {
+  status?: string | null
+  sentAt?: number | null
+  error?: string | null
+}) {
+  const s = (status || "pending").toLowerCase()
+  const styles: Record<string, string> = {
+    sent: "bg-emerald-100 text-emerald-700 border-emerald-200",
+    failed: "bg-red-100 text-red-700 border-red-200",
+    processing: "bg-blue-100 text-blue-700 border-blue-200",
+    skipped: "bg-slate-100 text-slate-600 border-slate-200",
+    pending: "bg-amber-100 text-amber-700 border-amber-200",
+  }
+  const labels: Record<string, string> = {
+    sent: "WA: Sent",
+    failed: "WA: Failed",
+    processing: "WA: Sending",
+    skipped: "WA: Skipped",
+    pending: "WA: Pending",
+  }
+  const tooltipParts: string[] = []
+  if (sentAt) tooltipParts.push(`Sent: ${formatDateTime(sentAt)}`)
+  if (error) tooltipParts.push(`Note: ${error}`)
+  const title = tooltipParts.join(" | ") || labels[s] || `WA: ${s}`
+
+  return (
+    <span
+      title={title}
+      className={`inline-flex items-center text-[11px] font-bold px-2 py-0.5 rounded-full border ${styles[s] || styles.pending}`}
+    >
+      {labels[s] || `WA: ${s}`}
+    </span>
+  )
+}
+
+function OrderRow({
+  order,
+  onStatusChange,
+  onWhatsAppUpdated,
+}: {
+  order: any
+  onStatusChange: (id: string, status: string) => void
+  onWhatsAppUpdated: (id: string, updates: { userPhone?: string; whatsappStatus?: string; whatsappSentAt?: number | null; whatsappError?: string | null }) => void
+}) {
   const [expanded, setExpanded] = useState(false)
   const [updatingStatus, setUpdatingStatus] = useState(false)
   const [loadingWhatsApp, setLoadingWhatsApp] = useState(false)
+  const [resendingOpenWA, setResendingOpenWA] = useState(false)
   const [sendingEmail, setSendingEmail] = useState(false)
   const [sendModalData, setSendModalData] = useState<{
     isOpen: boolean
@@ -149,7 +197,7 @@ function OrderRow({ order, onStatusChange }: { order: any; onStatusChange: (id: 
       const res = await fetch(`/api/orders/${order.id}/whatsapp?type=${type}`)
       const data = await res.json()
       if (!res.ok || !data.success) {
-        alert(`❌ ${data.error || "Failed to generate WhatsApp message"}`)
+        toast({ title: "WhatsApp Preview Failed", description: data.error || "Failed to generate WhatsApp message", variant: "destructive" })
         return
       }
 
@@ -158,7 +206,7 @@ function OrderRow({ order, onStatusChange }: { order: any; onStatusChange: (id: 
         setSendModalData({
           isOpen: true,
           phone: data.rawPhone || data.phone || "",
-          message: data.message,
+          message: type === "paid" ? (data.openwaMessage || data.message) : data.message,
           type,
           discountPercent: data.discountPercent,
         })
@@ -166,9 +214,51 @@ function OrderRow({ order, onStatusChange }: { order: any; onStatusChange: (id: 
         window.open(data.whatsappUrl, "_blank")
       }
     } catch (e: any) {
-      alert(`❌ Error: ${e.message}`)
+      toast({ title: "Error", description: e.message, variant: "destructive" })
     } finally {
       setLoadingWhatsApp(false)
+    }
+  }
+
+  const handleOpenWAResend = async () => {
+    if (!order.id) return
+    if (!order.userPhone) {
+      await handleTriggerWhatsApp("paid", true)
+      return
+    }
+    setResendingOpenWA(true)
+    try {
+      const res = await fetch(`/api/orders/${order.id}/whatsapp`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok || !data.success) {
+        onWhatsAppUpdated(order.id, {
+          whatsappStatus: "failed",
+          whatsappError: data.error || "Send failed",
+        })
+        toast({
+          title: "OpenWA Send Failed",
+          description: data.error || "Could not send message via OpenWA",
+          variant: "destructive",
+        })
+        return
+      }
+      onWhatsAppUpdated(order.id, {
+        whatsappStatus: "sent",
+        whatsappSentAt: data.whatsappSentAt || Date.now(),
+        whatsappError: null,
+      })
+      toast({
+        title: "WhatsApp Sent via OpenWA",
+        description: `Product download links sent to +${data.phone}`,
+      })
+    } catch (e: any) {
+      toast({ title: "OpenWA Error", description: e.message, variant: "destructive" })
+    } finally {
+      setResendingOpenWA(false)
     }
   }
 
@@ -226,8 +316,15 @@ function OrderRow({ order, onStatusChange }: { order: any; onStatusChange: (id: 
         </div>
 
         {/* Status */}
-        <div>
+        <div className="flex flex-col items-end gap-1">
           <StatusBadge status={order.status} />
+          {(order.status === "paid" || order.status === "completed") && (
+            <WhatsAppStatusBadge
+              status={order.whatsappStatus}
+              sentAt={order.whatsappSentAt}
+              error={order.whatsappError}
+            />
+          )}
         </div>
 
         {/* 1-Click WhatsApp Quick Action */}
@@ -236,23 +333,31 @@ function OrderRow({ order, onStatusChange }: { order: any; onStatusChange: (id: 
           onClick={(e) => {
             e.stopPropagation()
             const isOrderPaid = order.status === "paid" || order.status === "completed"
-            handleTriggerWhatsApp(isOrderPaid ? "paid" : "pending")
+            if (isOrderPaid) {
+              handleOpenWAResend()
+            } else {
+              handleTriggerWhatsApp("pending")
+            }
           }}
-          disabled={loadingWhatsApp}
+          disabled={loadingWhatsApp || resendingOpenWA}
           title={
             order.status === "paid" || order.status === "completed"
-              ? "Send WhatsApp Thank You & Downloads"
+              ? "Send / Resend Downloads via OpenWA"
               : "Send WhatsApp Follow-up (Discount Link)"
           }
           className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-xs font-bold transition-all shadow-2xs hover:scale-102"
         >
-          {loadingWhatsApp ? (
+          {loadingWhatsApp || resendingOpenWA ? (
             <Loader2 className="h-3.5 w-3.5 animate-spin text-[#25D366]" />
           ) : (
             <MessageCircle className="h-3.5 w-3.5 text-[#25D366]" />
           )}
           <span className="hidden sm:inline">
-            {order.status === "paid" || order.status === "completed" ? "WA Delivery" : "WA Follow-up"}
+            {order.status === "paid" || order.status === "completed"
+              ? order.whatsappStatus === "sent"
+                ? "Resend WA"
+                : "Send WA"
+              : "WA Follow-up"}
           </span>
         </button>
 
@@ -369,38 +474,59 @@ function OrderRow({ order, onStatusChange }: { order: any; onStatusChange: (id: 
                       </p>
                     </div>
                   ) : (
-                    <div>
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between text-xs bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5">
+                        <span className="font-semibold text-slate-600">Auto WhatsApp Status:</span>
+                        <div className="flex items-center gap-2">
+                          <WhatsAppStatusBadge
+                            status={order.whatsappStatus}
+                            sentAt={order.whatsappSentAt}
+                            error={order.whatsappError}
+                          />
+                          {order.whatsappSentAt && (
+                            <span className="text-[10px] text-slate-500">
+                              {formatDateTime(order.whatsappSentAt)}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      {order.whatsappError && order.whatsappStatus !== "sent" && (
+                        <p className="text-[11px] text-red-600 bg-red-50 border border-red-200 rounded-lg px-2.5 py-1.5">
+                          {order.whatsappError}
+                        </p>
+                      )}
                       <div className="flex gap-1.5">
                         <button
                           type="button"
-                          onClick={() => handleTriggerWhatsApp("paid")}
-                          disabled={loadingWhatsApp}
+                          onClick={handleOpenWAResend}
+                          disabled={resendingOpenWA || loadingWhatsApp}
                           className="flex-1 text-xs font-bold py-2.5 px-3 rounded-lg bg-[#25D366] hover:bg-[#20bd5a] text-white flex items-center justify-center gap-1.5 shadow-xs transition-colors cursor-pointer disabled:opacity-50"
                         >
-                          {loadingWhatsApp ? (
+                          {resendingOpenWA ? (
                             <>
                               <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                              <span>Generating WhatsApp Link...</span>
+                              <span>Sending via OpenWA...</span>
                             </>
                           ) : (
                             <>
-                              <MessageCircle className="h-4 w-4" />
-                              <span>💬 WhatsApp Thank You & Downloads</span>
+                              <Send className="h-3.5 w-3.5" />
+                              <span>{order.whatsappStatus === "sent" ? "Resend on WhatsApp" : "Send on WhatsApp (OpenWA)"}</span>
                             </>
                           )}
                         </button>
                         <button
                           type="button"
                           onClick={() => handleTriggerWhatsApp("paid", true)}
-                          disabled={loadingWhatsApp}
-                          title="Preview or edit message before sending"
+                          disabled={loadingWhatsApp || resendingOpenWA}
+                          title="Edit phone number or message before sending"
                           className="px-2.5 py-2 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-700 border border-gray-200 text-xs font-semibold flex items-center gap-1 transition-colors"
                         >
                           <Eye className="h-3.5 w-3.5" />
+                          <span>Edit</span>
                         </button>
                       </div>
                       <p className="text-[10px] text-gray-500 mt-1 text-center">
-                        Sends thank you message with product download links to {order.userPhone || "customer's WhatsApp"}
+                        Sends direct download links to {order.userPhone || "customer's WhatsApp"} via OpenWA (use Edit to fix phone typo)
                       </p>
                     </div>
                   )}
@@ -538,6 +664,14 @@ function OrderRow({ order, onStatusChange }: { order: any; onStatusChange: (id: 
           initialMessage={sendModalData.message}
           orderType={sendModalData.type}
           initialDiscountPercent={sendModalData.discountPercent}
+          onOpenWASent={(info) => {
+            onWhatsAppUpdated(order.id, {
+              userPhone: info.phone || order.userPhone,
+              whatsappStatus: info.whatsappStatus,
+              whatsappSentAt: info.whatsappSentAt,
+              whatsappError: null,
+            })
+          }}
         />
       )}
     </div>
@@ -550,6 +684,8 @@ export default function AdminOrdersPage() {
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState("")
   const [statusFilter, setStatusFilter] = useState("all")
+  const [waFilter, setWaFilter] = useState("all")
+  const [retryingFailedWA, setRetryingFailedWA] = useState(false)
   const [showTemplatesModal, setShowTemplatesModal] = useState(false)
   const [page, setPage] = useState(1)
   const [pagination, setPagination] = useState<{
@@ -563,7 +699,8 @@ export default function AdminOrdersPage() {
   const loadOrders = async (
     pageNum = page,
     query = search,
-    status = statusFilter
+    status = statusFilter,
+    whatsappStatus = waFilter
   ) => {
     setLoading(true)
     try {
@@ -572,6 +709,7 @@ export default function AdminOrdersPage() {
       params.set('limit', '50')
       params.set('paginated', 'true')
       if (status && status !== 'all') params.set('status', status)
+      if (whatsappStatus && whatsappStatus !== 'all') params.set('whatsappStatus', whatsappStatus)
       if (query.trim()) params.set('search', query.trim())
 
       const res = await fetch(`/api/orders?${params.toString()}`, { cache: 'no-store' })
@@ -625,10 +763,10 @@ export default function AdminOrdersPage() {
   // Debounced search & filter across ENTIRE database
   useEffect(() => {
     const timer = setTimeout(() => {
-      loadOrders(1, search, statusFilter)
+      loadOrders(1, search, statusFilter, waFilter)
     }, 300)
     return () => clearTimeout(timer)
-  }, [search, statusFilter])
+  }, [search, statusFilter, waFilter])
 
   useEffect(() => {
     loadSummaryStats()
@@ -636,7 +774,49 @@ export default function AdminOrdersPage() {
 
   const handleStatusChange = (id: string, newStatus: string) => {
     setOrders(prev => prev.map(o => o.id === id ? { ...o, status: newStatus } : o))
+    setFiltered(prev => prev.map(o => o.id === id ? { ...o, status: newStatus } : o))
   }
+
+  const handleWhatsAppUpdated = (
+    id: string,
+    updates: { userPhone?: string; whatsappStatus?: string; whatsappSentAt?: number | null; whatsappError?: string | null }
+  ) => {
+    const patch = (o: any) => (o.id === id ? { ...o, ...updates } : o)
+    setOrders((prev) => prev.map(patch))
+    setFiltered((prev) => prev.map(patch))
+  }
+
+  const handleRetryAllFailedWA = async () => {
+    setRetryingFailedWA(true)
+    try {
+      const res = await fetch('/api/admin/whatsapp/retry-failed', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ limit: 15 }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Failed to retry failed WhatsApp deliveries')
+      }
+      if (data.total === 0) {
+        toast({ title: 'No Failed Deliveries', description: 'All paid orders have already been processed.' })
+      } else {
+        toast({
+          title: 'WhatsApp Retry Completed',
+          description: `Retried ${data.total} orders: ${data.sent} sent, ${data.failed} failed.`,
+        })
+        await loadOrders(page, search, statusFilter, waFilter)
+      }
+    } catch (err: any) {
+      toast({ title: 'Retry Failed', description: err.message, variant: 'destructive' })
+    } finally {
+      setRetryingFailedWA(false)
+    }
+  }
+
+  const failedPaidCount = orders.filter(
+    (o) => (o.status === 'paid' || o.status === 'completed') && o.whatsappStatus === 'failed'
+  ).length
 
   const totalRevenue = orders.filter(o => o.status === "paid" || o.status === "completed")
     .reduce((sum, o) => sum + Number(o.totalAmount), 0)
@@ -653,7 +833,25 @@ export default function AdminOrdersPage() {
             {summaryStats ? summaryStats.orders : (pagination.total || orders.length)} total orders
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            onClick={handleRetryAllFailedWA}
+            disabled={retryingFailedWA || loading}
+            className="flex items-center gap-2 text-sm font-bold text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-200 px-3.5 py-2 rounded-xl transition-all disabled:opacity-50"
+          >
+            {retryingFailedWA ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <AlertTriangle className="h-4 w-4 text-amber-600" />
+            )}
+            <span>Retry Failed WA{failedPaidCount > 0 ? ` (${failedPaidCount})` : ""}</span>
+          </button>
+          <Link
+            href="/admin/payment-settings#openwa"
+            className="flex items-center gap-1.5 text-sm font-semibold text-gray-700 hover:text-emerald-700 bg-white border border-gray-200 hover:border-emerald-300 px-3.5 py-2 rounded-xl transition-all"
+          >
+            <Settings2 className="h-4 w-4" /> OpenWA Config
+          </Link>
           <button
             onClick={() => setShowTemplatesModal(true)}
             className="flex items-center gap-2 text-sm font-bold text-white bg-emerald-600 hover:bg-emerald-700 px-4 py-2 rounded-xl transition-all shadow-xs"
@@ -662,7 +860,7 @@ export default function AdminOrdersPage() {
           </button>
           <button
             onClick={() => {
-              loadOrders(page)
+              loadOrders(page, search, statusFilter, waFilter)
               loadSummaryStats()
             }}
             disabled={loading}
@@ -729,6 +927,17 @@ export default function AdminOrdersPage() {
           <option value="refunded">Refunded</option>
           <option value="cancelled">Cancelled</option>
         </select>
+        <select
+          value={waFilter}
+          onChange={(e) => setWaFilter(e.target.value)}
+          className="px-4 py-2.5 rounded-xl border border-gray-200 bg-white text-sm font-medium focus:outline-none focus:ring-2 focus:ring-emerald-400 cursor-pointer"
+        >
+          <option value="all">All WA Status</option>
+          <option value="sent">WA: Sent</option>
+          <option value="failed">WA: Failed</option>
+          <option value="pending">WA: Pending</option>
+          <option value="skipped">WA: Skipped</option>
+        </select>
       </div>
 
       {/* Orders List */}
@@ -744,7 +953,12 @@ export default function AdminOrdersPage() {
       ) : (
         <div className="space-y-3">
           {filtered.map((order) => (
-            <OrderRow key={order.id} order={order} onStatusChange={handleStatusChange} />
+            <OrderRow
+              key={order.id}
+              order={order}
+              onStatusChange={handleStatusChange}
+              onWhatsAppUpdated={handleWhatsAppUpdated}
+            />
           ))}
 
           {/* Pagination Controls */}

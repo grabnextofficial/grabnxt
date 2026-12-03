@@ -8,7 +8,9 @@ import { Label } from "@/components/ui/label"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { toast } from "@/hooks/use-toast"
-import { Loader2, CreditCard, Zap, CheckCircle2, Settings, Mail, Key, ShieldCheck, Eye, EyeOff, Copy, Check } from "lucide-react"
+import { Loader2, CreditCard, Zap, CheckCircle2, Settings, Mail, Key, ShieldCheck, Eye, EyeOff, Copy, Check, MessageCircle, RefreshCw, Send, Server, AlertCircle } from "lucide-react"
+import { Switch } from "@/components/ui/switch"
+import { Textarea } from "@/components/ui/textarea"
 
 const GATEWAYS = [
     {
@@ -52,6 +54,35 @@ export default function PaymentSettingsPage() {
     const [brevoSenderName, setBrevoSenderName] = useState("Grabnext")
     const [savingBrevo, setSavingBrevo] = useState(false)
 
+    // OpenWA WhatsApp Delivery Settings & Status States
+    const [openwaBaseUrl, setOpenwaBaseUrl] = useState("")
+    const [openwaSessionId, setOpenwaSessionId] = useState("")
+    const [openwaApiKey, setOpenwaApiKey] = useState("")
+    const [openwaApiKeyMasked, setOpenwaApiKeyMasked] = useState("")
+    const [openwaApiKeyConfigured, setOpenwaApiKeyConfigured] = useState(false)
+    const [showOpenwaKey, setShowOpenwaKey] = useState(false)
+    const [whatsappDeliveryEnabled, setWhatsappDeliveryEnabled] = useState(false)
+    const [businessWhatsappNumber, setBusinessWhatsappNumber] = useState("")
+    const [savingOpenwa, setSavingOpenwa] = useState(false)
+    const [checkingOpenwa, setCheckingOpenwa] = useState(false)
+    const [openwaHealth, setOpenwaHealth] = useState<any | null>(null)
+    const [testPhone, setTestPhone] = useState("")
+    const [testMessage, setTestMessage] = useState("")
+    const [sendingTestWa, setSendingTestWa] = useState(false)
+
+    const checkOpenwaStatus = async () => {
+        setCheckingOpenwa(true)
+        try {
+            const res = await fetch("/api/admin/whatsapp/status", { cache: "no-store" })
+            const data = await res.json()
+            setOpenwaHealth(data)
+        } catch (err: any) {
+            setOpenwaHealth({ healthReady: false, error: err.message || "Failed to reach status endpoint" })
+        } finally {
+            setCheckingOpenwa(false)
+        }
+    }
+
     useEffect(() => {
         fetch("/api/settings")
             .then((r) => r.json())
@@ -62,7 +93,16 @@ export default function PaymentSettingsPage() {
                 if (data.brevo_api_key) setBrevoApiKey(data.brevo_api_key)
                 if (data.brevo_sender_email) setBrevoSenderEmail(data.brevo_sender_email)
                 if (data.brevo_sender_name) setBrevoSenderName(data.brevo_sender_name)
+                if (data.openwa_base_url) setOpenwaBaseUrl(data.openwa_base_url)
+                if (data.openwa_session_id) setOpenwaSessionId(data.openwa_session_id)
+                if (data.openwa_api_key_masked) setOpenwaApiKeyMasked(data.openwa_api_key_masked)
+                if (data.openwa_api_key_configured !== undefined) setOpenwaApiKeyConfigured(Boolean(data.openwa_api_key_configured))
+                if (data.whatsapp_delivery_enabled !== undefined) {
+                    setWhatsappDeliveryEnabled(data.whatsapp_delivery_enabled === "true" || data.whatsapp_delivery_enabled === "1")
+                }
+                if (data.whatsapp_number) setBusinessWhatsappNumber(data.whatsapp_number)
                 setLoading(false)
+                checkOpenwaStatus()
             })
             .catch(() => setLoading(false))
     }, [])
@@ -157,6 +197,72 @@ export default function PaymentSettingsPage() {
             toast({ title: "Failed to save email settings", description: err.message, variant: "destructive" })
         } finally {
             setSavingBrevo(false)
+        }
+    }
+
+    const handleSaveOpenwa = async (e: React.FormEvent) => {
+        e.preventDefault()
+        setSavingOpenwa(true)
+        try {
+            const payload: Record<string, string> = {
+                openwa_base_url: openwaBaseUrl.trim().replace(/\/+$/, ""),
+                openwa_session_id: openwaSessionId.trim(),
+                whatsapp_delivery_enabled: whatsappDeliveryEnabled ? "true" : "false",
+                whatsapp_number: businessWhatsappNumber.replace(/[^0-9]/g, ""),
+            }
+            if (openwaApiKey.trim()) {
+                payload.openwa_api_key = openwaApiKey.trim()
+            }
+            const res = await fetch("/api/settings", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(payload),
+            })
+            if (!res.ok) throw new Error("Failed to save OpenWA settings")
+            setOpenwaApiKey("")
+            if (payload.openwa_api_key) {
+                setOpenwaApiKeyConfigured(true)
+            }
+            toast({
+                title: "OpenWA Settings Saved",
+                description: "Server URL, session, and delivery toggle updated immediately.",
+            })
+            await checkOpenwaStatus()
+        } catch (err: any) {
+            toast({ title: "Failed to save OpenWA settings", description: err.message, variant: "destructive" })
+        } finally {
+            setSavingOpenwa(false)
+        }
+    }
+
+    const handleSendTestWhatsApp = async (e: React.FormEvent) => {
+        e.preventDefault()
+        if (!testPhone.trim()) {
+            toast({ title: "Phone required", description: "Enter a 10-digit Indian mobile or international number.", variant: "destructive" })
+            return
+        }
+        setSendingTestWa(true)
+        try {
+            const res = await fetch("/api/admin/whatsapp/test", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    phone: testPhone.trim(),
+                    message: testMessage.trim() || undefined,
+                }),
+            })
+            const data = await res.json().catch(() => ({}))
+            if (!res.ok || !data.success) {
+                throw new Error(data.error || "Test send failed")
+            }
+            toast({
+                title: "Test WhatsApp Sent",
+                description: `Delivered to +${data.phone}${data.messageId ? ` (ID: ${data.messageId})` : ""}`,
+            })
+        } catch (err: any) {
+            toast({ title: "Test WhatsApp Failed", description: err.message, variant: "destructive" })
+        } finally {
+            setSendingTestWa(false)
         }
     }
 
@@ -453,6 +559,247 @@ export default function PaymentSettingsPage() {
                                 <Button type="submit" disabled={savingBrevo} size="sm" className="gap-2">
                                     {savingBrevo && <Loader2 className="h-4 w-4 animate-spin" />}
                                     Save Brevo Credentials
+                                </Button>
+                            </div>
+                        </form>
+                    </CardContent>
+                </Card>
+
+                {/* OpenWA WhatsApp Delivery Configuration, Live Status & Test Send */}
+                <Card id="openwa" className="border-emerald-200 shadow-sm bg-gradient-to-br from-white to-emerald-50/20">
+                    <CardHeader>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            <CardTitle className="text-xl flex items-center gap-2 text-slate-900">
+                                <MessageCircle className="h-5 w-5 text-[#25D366]" />
+                                OpenWA WhatsApp Delivery &amp; Server Config
+                            </CardTitle>
+                            <div className="flex items-center gap-2">
+                                {openwaHealth && (
+                                    <Badge
+                                        variant="outline"
+                                        className={
+                                            openwaHealth.healthReady
+                                                ? "bg-emerald-50 text-emerald-700 border-emerald-300 text-xs"
+                                                : "bg-red-50 text-red-700 border-red-300 text-xs"
+                                        }
+                                    >
+                                        {openwaHealth.healthReady ? "Server Ready" : "Server Offline / Unconfigured"}
+                                    </Badge>
+                                )}
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={checkOpenwaStatus}
+                                    disabled={checkingOpenwa}
+                                    className="h-7 text-xs gap-1"
+                                >
+                                    <RefreshCw className={`h-3 w-3 ${checkingOpenwa ? "animate-spin" : ""}`} />
+                                    Check Status
+                                </Button>
+                            </div>
+                        </div>
+                        <CardDescription>
+                            Configure your self-hosted OpenWA server URL, session ID, and API key directly here. Changes apply immediately without redeploying (Admin Settings override Environment Variables).
+                        </CardDescription>
+                    </CardHeader>
+                    <CardContent className="space-y-6">
+                        <form onSubmit={handleSaveOpenwa} className="space-y-4">
+                            <div className="flex items-center justify-between p-3 rounded-xl bg-white border border-emerald-200">
+                                <div>
+                                    <Label htmlFor="waDeliveryEnabled" className="text-sm font-bold text-slate-900 cursor-pointer">
+                                        Enable Automatic WhatsApp Delivery
+                                    </Label>
+                                    <p className="text-xs text-slate-500">
+                                        Automatically sends product download links on payment verification and webhook confirmation.
+                                    </p>
+                                </div>
+                                <Switch
+                                    id="waDeliveryEnabled"
+                                    checked={whatsappDeliveryEnabled}
+                                    onCheckedChange={setWhatsappDeliveryEnabled}
+                                />
+                            </div>
+
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                <div className="space-y-1.5">
+                                    <Label htmlFor="openwaBaseUrl" className="text-xs font-semibold flex items-center gap-1.5">
+                                        <Server className="h-3.5 w-3.5 text-emerald-600" />
+                                        OpenWA Server URL (no trailing slash)
+                                    </Label>
+                                    <Input
+                                        id="openwaBaseUrl"
+                                        type="url"
+                                        placeholder="https://wa.yourdomain.com"
+                                        value={openwaBaseUrl}
+                                        onChange={(e) => setOpenwaBaseUrl(e.target.value)}
+                                        className="font-mono text-sm"
+                                    />
+                                </div>
+
+                                <div className="space-y-1.5">
+                                    <Label htmlFor="openwaSessionId" className="text-xs font-semibold">
+                                        OpenWA Session ID
+                                    </Label>
+                                    <Input
+                                        id="openwaSessionId"
+                                        type="text"
+                                        placeholder="grabnext-main"
+                                        value={openwaSessionId}
+                                        onChange={(e) => setOpenwaSessionId(e.target.value)}
+                                        className="font-mono text-sm"
+                                    />
+                                </div>
+
+                                <div className="space-y-1.5">
+                                    <div className="flex items-center justify-between">
+                                        <Label htmlFor="openwaApiKey" className="text-xs font-semibold flex items-center gap-1.5">
+                                            <Key className="h-3.5 w-3.5 text-emerald-600" />
+                                            OpenWA X-API-Key
+                                        </Label>
+                                        {openwaApiKeyConfigured && (
+                                            <span className="text-[11px] font-mono text-emerald-700">
+                                                Saved: {openwaApiKeyMasked || "••••••••"}
+                                            </span>
+                                        )}
+                                    </div>
+                                    <div className="relative flex items-center">
+                                        <Input
+                                            id="openwaApiKey"
+                                            type={showOpenwaKey ? "text" : "password"}
+                                            placeholder={openwaApiKeyConfigured ? "Leave blank to keep existing API key" : "Enter X-API-Key"}
+                                            value={openwaApiKey}
+                                            onChange={(e) => setOpenwaApiKey(e.target.value)}
+                                            className="pr-10 font-mono text-sm"
+                                        />
+                                        <Button
+                                            type="button"
+                                            variant="ghost"
+                                            size="sm"
+                                            className="absolute right-1 h-7 w-7 p-0 text-slate-400 hover:text-slate-700"
+                                            onClick={() => setShowOpenwaKey(!showOpenwaKey)}
+                                        >
+                                            {showOpenwaKey ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                                        </Button>
+                                    </div>
+                                </div>
+
+                                <div className="space-y-1.5">
+                                    <Label htmlFor="businessWaNumber" className="text-xs font-semibold">
+                                        Business Support WhatsApp Number (for wa.me backup button)
+                                    </Label>
+                                    <Input
+                                        id="businessWaNumber"
+                                        type="text"
+                                        placeholder="917500167987"
+                                        value={businessWhatsappNumber}
+                                        onChange={(e) => setBusinessWhatsappNumber(e.target.value)}
+                                        className="font-mono text-sm"
+                                    />
+                                </div>
+                            </div>
+
+                            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 pt-1">
+                                <span className="text-xs text-slate-500">
+                                    API Key is stored server-side only and never exposed to storefront visitors.
+                                </span>
+                                <Button
+                                    type="submit"
+                                    disabled={savingOpenwa}
+                                    size="sm"
+                                    className="gap-2 bg-emerald-600 hover:bg-emerald-700 text-white"
+                                >
+                                    {savingOpenwa && <Loader2 className="h-4 w-4 animate-spin" />}
+                                    Save OpenWA Settings
+                                </Button>
+                            </div>
+                        </form>
+
+                        {/* Live OpenWA Session Status */}
+                        {openwaHealth && (
+                            <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2 text-xs">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <span className="font-bold text-slate-800">Live Server &amp; Session Status</span>
+                                    <span className="text-slate-500">
+                                        Config Source: <strong className="uppercase text-slate-700">{openwaHealth.source || "none"}</strong>
+                                    </span>
+                                </div>
+                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                    <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-100">
+                                        <p className="text-[10px] uppercase font-bold text-slate-400">Readiness (/api/health/ready)</p>
+                                        <p className={`font-bold mt-0.5 flex items-center gap-1 ${openwaHealth.healthReady ? "text-emerald-700" : "text-red-600"}`}>
+                                            {openwaHealth.healthReady ? <CheckCircle2 className="h-3.5 w-3.5" /> : <AlertCircle className="h-3.5 w-3.5" />}
+                                            {openwaHealth.healthReady ? "Connected & Ready" : `Unavailable (${openwaHealth.healthStatusCode || "Err"})`}
+                                        </p>
+                                    </div>
+                                    <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-100">
+                                        <p className="text-[10px] uppercase font-bold text-slate-400">Target Session</p>
+                                        <p className="font-mono font-bold text-slate-800 mt-0.5 truncate">
+                                            {openwaHealth.sessionId || "Not set"}
+                                        </p>
+                                    </div>
+                                    <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-100">
+                                        <p className="text-[10px] uppercase font-bold text-slate-400">Session State (/api/sessions)</p>
+                                        <p className="font-bold text-slate-800 mt-0.5">
+                                            {openwaHealth.matchedSession
+                                                ? `${openwaHealth.matchedSession.status}${openwaHealth.matchedSession.phoneNumber ? ` (${openwaHealth.matchedSession.phoneNumber})` : ""}`
+                                                : openwaHealth.sessions?.length > 0
+                                                ? `${openwaHealth.sessions.length} session(s) found (ID mismatch)`
+                                                : "No active sessions"}
+                                        </p>
+                                    </div>
+                                </div>
+                                {openwaHealth.error && (
+                                    <p className="text-red-600 font-medium pt-1">
+                                        Status Notice: {openwaHealth.error}
+                                    </p>
+                                )}
+                            </div>
+                        )}
+
+                        {/* Test Send Panel */}
+                        <form onSubmit={handleSendTestWhatsApp} className="rounded-xl border border-emerald-200 bg-white p-4 space-y-3">
+                            <div className="flex items-center justify-between">
+                                <span className="text-sm font-bold text-slate-800 flex items-center gap-1.5">
+                                    <Send className="h-4 w-4 text-emerald-600" />
+                                    Test Live WhatsApp Send
+                                </span>
+                                <span className="text-[11px] text-slate-500">Sends plain-text via OpenWA</span>
+                            </div>
+                            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                                <div className="space-y-1">
+                                    <Label htmlFor="testWaPhone" className="text-xs font-semibold">Recipient WhatsApp Number</Label>
+                                    <Input
+                                        id="testWaPhone"
+                                        type="tel"
+                                        placeholder="9876543210 or 919876543210"
+                                        value={testPhone}
+                                        onChange={(e) => setTestPhone(e.target.value)}
+                                        className="font-mono text-sm"
+                                    />
+                                </div>
+                                <div className="md:col-span-2 space-y-1">
+                                    <Label htmlFor="testWaMsg" className="text-xs font-semibold">Custom Test Message (Optional)</Label>
+                                    <Textarea
+                                        id="testWaMsg"
+                                        rows={2}
+                                        placeholder="Leave blank to send default OpenWA connectivity test message..."
+                                        value={testMessage}
+                                        onChange={(e) => setTestMessage(e.target.value)}
+                                        className="text-xs"
+                                    />
+                                </div>
+                            </div>
+                            <div className="flex justify-end">
+                                <Button
+                                    type="submit"
+                                    disabled={sendingTestWa}
+                                    size="sm"
+                                    variant="outline"
+                                    className="gap-2 border-emerald-300 text-emerald-700 hover:bg-emerald-50"
+                                >
+                                    {sendingTestWa ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+                                    Send Test WhatsApp
                                 </Button>
                             </div>
                         </form>

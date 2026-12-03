@@ -5,6 +5,8 @@ import { createOrderRecoveryToken } from '@/lib/session'
 import { formatWhatsAppPhone, DEFAULT_PENDING_TEMPLATE, DEFAULT_PAID_TEMPLATE } from '@/lib/whatsapp'
 import { createOrGetShortLink } from '@/lib/short-link'
 import { isAdminSession } from '@/lib/admin-auth'
+import { deliverOrderOnWhatsApp, resolveOrderDownloadLinks, buildOrderDeliveryMessage } from '@/lib/whatsapp-delivery'
+import { normalizeWhatsAppPhone } from '@/lib/openwa'
 
 export const dynamic = 'force-dynamic'
 
@@ -92,6 +94,7 @@ export async function GET(
     let activeDiscountPercent = 10
     let discountedTotal = originalTotal
 
+    let openwaMessage = ''
     if (messageType === 'pending') {
       const settingDiscount = Number(settingsMap['whatsapp_recovery_discount_percent'] || 10)
       activeDiscountPercent = discountParam !== null && discountParam !== undefined && !isNaN(Number(discountParam))
@@ -146,6 +149,15 @@ export async function GET(
         .replace(/{{download_links}}/g, downloadLinks)
         .replace(/{{access_link}}/g, successUrl)
         .replace(/{{site_name}}/g, siteName)
+
+      const resolved = await resolveOrderDownloadLinks(order, appUrl)
+      openwaMessage = buildOrderDeliveryMessage({
+        customerName,
+        orderId: String(order.id),
+        productNames: resolved.productNames,
+        links: resolved.links,
+        setupNotes: resolved.setupNotes,
+      })
     }
 
     const whatsappUrl = cleanPhone
@@ -160,6 +172,7 @@ export async function GET(
       rawPhone,
       customerName,
       message,
+      openwaMessage: openwaMessage || message,
       whatsappUrl,
       recoveryLink,
       fullRecoveryUrl,
@@ -170,6 +183,60 @@ export async function GET(
     })
   } catch (error: any) {
     console.error('[WhatsApp Order API Error]:', error)
+    return NextResponse.json({ error: error.message || 'Internal server error' }, { status: 500 })
+  }
+}
+
+// POST /api/orders/[id]/whatsapp - Admin manually sends or resends order delivery via OpenWA
+export async function POST(
+  request: NextRequest,
+  { params }: { params: { id: string } }
+) {
+  try {
+    const isAdmin = await isAdminSession()
+    if (!isAdmin) {
+      return NextResponse.json({ error: 'Unauthorized: Admin access required' }, { status: 403 })
+    }
+
+    const { id } = params
+    if (!id) {
+      return NextResponse.json({ error: 'Order ID is required' }, { status: 400 })
+    }
+
+    const body = await request.json().catch(() => ({}))
+    const rawPhone = typeof body?.phone === 'string' ? body.phone.trim() : ''
+    const customMessage = typeof body?.message === 'string' ? body.message.trim() : ''
+
+    if (rawPhone && !normalizeWhatsAppPhone(rawPhone)) {
+      return NextResponse.json(
+        { error: 'Invalid phone number. Enter a 10-digit Indian mobile or 11-15 digit number with country code.' },
+        { status: 400 }
+      )
+    }
+
+    const result = await deliverOrderOnWhatsApp(id, {
+      forceResend: true,
+      overridePhone: rawPhone || undefined,
+      customMessage: customMessage || undefined,
+    })
+
+    if (!result.ok) {
+      return NextResponse.json(
+        { success: false, error: result.error || 'Failed to send WhatsApp message', result },
+        { status: 500 }
+      )
+    }
+
+    return NextResponse.json({
+      success: true,
+      orderId: id,
+      phone: result.phone,
+      messageId: result.messageId,
+      whatsappStatus: result.status,
+      whatsappSentAt: Date.now(),
+    })
+  } catch (error: any) {
+    console.error('[WhatsApp Manual Resend API Error]:', error)
     return NextResponse.json({ error: error.message || 'Internal server error' }, { status: 500 })
   }
 }

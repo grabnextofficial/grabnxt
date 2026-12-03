@@ -55,6 +55,7 @@ const EMPTY = {
     discountPopupDelaySeconds: "30",
     discountPopupHeadline: "",
     metaPixelId: "",
+    setupNote: "",
 }
 
 export function AdminProductForm({ mode, productId }: ProductFormProps) {
@@ -131,6 +132,7 @@ export function AdminProductForm({ mode, productId }: ProductFormProps) {
                     discountPopupDelaySeconds: p.discountPopupDelaySeconds ? p.discountPopupDelaySeconds.toString() : "30",
                     discountPopupHeadline: p.discountPopupHeadline || "",
                     metaPixelId: p.metaPixelId || "",
+                    setupNote: p.setupNote || "",
                 })
                 setOriginalSlug(p.slug || "")
                 setDigitalAssets(parsedAssets)
@@ -293,6 +295,7 @@ export function AdminProductForm({ mode, productId }: ProductFormProps) {
                 discountPopupDelaySeconds: parseInt(form.discountPopupDelaySeconds, 10) || 30,
                 discountPopupHeadline: form.discountPopupHeadline?.trim() || null,
                 metaPixelId: form.metaPixelId.trim() || null,
+                setupNote: form.setupNote.trim() || null,
             }
             const url = mode === "edit" ? `/api/products/${productId}` : "/api/products"
             const method = mode === "edit" ? "PUT" : "POST"
@@ -641,6 +644,16 @@ export function AdminProductForm({ mode, productId }: ProductFormProps) {
                                                 </div>
                                             )}
                                         </div>
+                                    </div>
+                                    <div className="pt-3 border-t border-gray-100 space-y-1.5">
+                                        <Label className="text-xs text-gray-600">WhatsApp Delivery Setup Note (Optional — 1-2 short lines)</Label>
+                                        <Textarea
+                                            rows={2}
+                                            value={form.setupNote}
+                                            onChange={e => setForm(f => ({ ...f, setupNote: e.target.value }))}
+                                            placeholder="e.g. No login required. Extract ZIP and run setup.exe."
+                                            className="text-xs"
+                                        />
                                     </div>
                                 </div>
                             </div>

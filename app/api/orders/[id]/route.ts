@@ -4,6 +4,7 @@ import { executeQuery } from '@/lib/db'
 import { sendOrderSuccessEmail, sendOrderFailedEmail } from '@/lib/brevo'
 import { isAdminSession } from '@/lib/admin-auth'
 import { getSession } from '@/lib/session'
+import { triggerWhatsAppDeliveryAsync } from '@/lib/whatsapp-delivery'
 
 export const dynamic = 'force-dynamic'
 
@@ -97,6 +98,7 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
             if (!emailRes.success) {
                 console.error(`[Order Success Email Failure] Order ${params.id}:`, emailRes.error)
             }
+            triggerWhatsAppDeliveryAsync(params.id)
         } else if (status === 'failed') {
             emailRes = await sendOrderFailedEmail(params.id, reason)
             if (!emailRes.success) {

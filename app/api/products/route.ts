@@ -193,6 +193,11 @@ export async function POST(request: NextRequest) {
       })
     }
 
+    if (data.setupNote !== undefined) {
+      const setupNote = data.setupNote ? String(data.setupNote).trim() : null
+      await executeQuery('UPDATE products SET setupNote = ? WHERE id = ?', [setupNote, id]).catch(() => {})
+    }
+
     await Promise.all([invalidateHomeCache(), invalidateEdgeCache([CACHE_KEYS.ADMIN_STATS])])
 
     return NextResponse.json({ success: true, id, slug }, { status: 201 })

@@ -2,6 +2,7 @@ export const runtime = 'edge'
 import { NextRequest, NextResponse } from 'next/server'
 import { executeQuery } from '@/lib/db'
 import { createDownloadToken } from '@/lib/session'
+import { getOpenWAConfig } from '@/lib/openwa'
 
 export const dynamic = 'force-dynamic'
 
@@ -37,10 +38,18 @@ export async function GET(
         }
 
         const o = results[0] as any
+        const openwaConfig = await getOpenWAConfig()
         const order = {
             ...o,
+            whatsappStatus: o.whatsappStatus || 'pending',
+            whatsappSentAt: o.whatsappSentAt || null,
+            businessWhatsapp: openwaConfig.businessWhatsapp,
+            whatsappDeliveryEnabled: openwaConfig.enabled,
             items: o.items ? JSON.parse(o.items) : []
         }
+        // Never leak internal error strings on public order lookup
+        delete order.whatsappError
+        delete order.whatsappMessageId
 
         // Fetch download URLs for each product in the order
         const productIds = order.items.map((item: any) => item.productId || item.id).filter(Boolean)

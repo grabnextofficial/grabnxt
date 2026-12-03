@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS products (
   videoUrl TEXT,
   proofImages TEXT,
   downloadUrl TEXT,
+  setupNote TEXT,
   isActive INTEGER DEFAULT 1,
   salesCount INTEGER DEFAULT 0,
   pageCode TEXT,
@@ -46,6 +47,11 @@ CREATE TABLE IF NOT EXISTS orders (
   totalAmount REAL NOT NULL,
   status TEXT DEFAULT 'pending',
   paymentId TEXT,
+  whatsappStatus TEXT DEFAULT 'pending',
+  whatsappSentAt INTEGER,
+  whatsappMessageId TEXT,
+  whatsappError TEXT,
+  whatsappReminderSentAt INTEGER,
   createdAt INTEGER,
   updatedAt INTEGER
 );
@@ -88,6 +94,8 @@ CREATE INDEX IF NOT EXISTS idx_orders_createdAt ON orders(createdAt DESC);
 CREATE INDEX IF NOT EXISTS idx_orders_status_createdAt ON orders(status, createdAt DESC);
 CREATE INDEX IF NOT EXISTS idx_orders_status_amount ON orders(status, totalAmount);
 CREATE INDEX IF NOT EXISTS idx_orders_paymentId ON orders(paymentId);
+CREATE INDEX IF NOT EXISTS idx_orders_whatsappStatus ON orders(whatsappStatus);
+CREATE INDEX IF NOT EXISTS idx_orders_status_reminder ON orders(status, whatsappReminderSentAt, createdAt);
 CREATE INDEX IF NOT EXISTS idx_users_lower_email ON users(LOWER(email));
 CREATE INDEX IF NOT EXISTS idx_users_createdAt ON users(createdAt DESC);
 CREATE INDEX IF NOT EXISTS idx_reviews_productId ON reviews(productId);

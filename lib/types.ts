@@ -89,6 +89,7 @@ export interface Product {
   discountPopupDelaySeconds?: number
   discountPopupHeadline?: string
   metaPixelId?: string | null
+  setupNote?: string | null
 }
 
 export interface CartItem {
@@ -102,8 +103,13 @@ export interface Order {
   userId: string
   items: CartItem[]
   totalAmount: number
-  status: "pending" | "completed" | "refunded"
+  status: "pending" | "completed" | "refunded" | "paid" | "failed" | "processing" | "cancelled"
   paymentId?: string
+  whatsappStatus?: "pending" | "processing" | "sent" | "failed" | "skipped"
+  whatsappSentAt?: number | null
+  whatsappMessageId?: string | null
+  whatsappError?: string | null
+  whatsappReminderSentAt?: number | null
   createdAt: Date
   updatedAt: Date
 }

@@ -113,6 +113,7 @@ export async function runMigrations() {
   await safeAddColumn('products', 'discountPopupDelaySeconds', 'INTEGER DEFAULT 30')
   await safeAddColumn('products', 'discountPopupHeadline', 'TEXT')
   await safeAddColumn('products', 'metaPixelId', 'TEXT')
+  await safeAddColumn('products', 'setupNote', 'TEXT')
 
   await executeQuery(`
     CREATE TABLE IF NOT EXISTS product_slug_redirects (
@@ -127,6 +128,11 @@ export async function runMigrations() {
   await safeAddColumn('orders', 'userPhone', 'TEXT')
   await safeAddColumn('orders', 'couponCode', 'TEXT')
   await safeAddColumn('orders', 'discountAmount', 'REAL DEFAULT 0')
+  await safeAddColumn('orders', 'whatsappStatus', "TEXT DEFAULT 'pending'")
+  await safeAddColumn('orders', 'whatsappSentAt', 'INTEGER')
+  await safeAddColumn('orders', 'whatsappMessageId', 'TEXT')
+  await safeAddColumn('orders', 'whatsappError', 'TEXT')
+  await safeAddColumn('orders', 'whatsappReminderSentAt', 'INTEGER')
 
   await executeQuery(`
     CREATE TABLE IF NOT EXISTS coupons (
@@ -179,6 +185,8 @@ export async function runMigrations() {
     'CREATE INDEX IF NOT EXISTS idx_orders_status_createdAt ON orders(status, createdAt DESC)',
     'CREATE INDEX IF NOT EXISTS idx_orders_status_amount ON orders(status, totalAmount)',
     'CREATE INDEX IF NOT EXISTS idx_orders_paymentId ON orders(paymentId)',
+    'CREATE INDEX IF NOT EXISTS idx_orders_whatsappStatus ON orders(whatsappStatus)',
+    'CREATE INDEX IF NOT EXISTS idx_orders_status_reminder ON orders(status, whatsappReminderSentAt, createdAt)',
     'CREATE INDEX IF NOT EXISTS idx_pixels_active_primary ON pixels(isActive, isPrimary DESC, createdAt ASC)',
   ]
   for (const idxSql of indexStatements) {

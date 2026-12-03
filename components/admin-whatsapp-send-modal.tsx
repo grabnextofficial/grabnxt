@@ -6,9 +6,10 @@ import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import {
   MessageCircle, X, Copy, Check, ExternalLink,
-  Phone, User, Package, AlertCircle, Percent, Loader2, Sparkles
+  Phone, User, Package, AlertCircle, Percent, Loader2, Sparkles, Send
 } from "lucide-react"
 import { formatWhatsAppPhone } from "@/lib/whatsapp"
+import { toast } from "@/hooks/use-toast"
 
 interface WhatsAppSendModalProps {
   isOpen: boolean
@@ -19,6 +20,7 @@ interface WhatsAppSendModalProps {
   initialMessage: string
   orderType: "pending" | "paid"
   initialDiscountPercent?: number
+  onOpenWASent?: (info: { phone?: string | null; whatsappStatus: string; whatsappSentAt: number }) => void
 }
 
 export function AdminWhatsAppSendModal({
@@ -30,12 +32,14 @@ export function AdminWhatsAppSendModal({
   initialMessage,
   orderType,
   initialDiscountPercent = 10,
+  onOpenWASent,
 }: WhatsAppSendModalProps) {
   const [phone, setPhone] = useState(initialPhone || "")
   const [message, setMessage] = useState(initialMessage || "")
   const [copied, setCopied] = useState(false)
   const [customDiscount, setCustomDiscount] = useState<number>(initialDiscountPercent)
   const [recalculating, setRecalculating] = useState(false)
+  const [sendingOpenWA, setSendingOpenWA] = useState(false)
 
   if (!isOpen) return null
 
@@ -70,6 +74,46 @@ export function AdminWhatsAppSendModal({
     }
     window.open(whatsappUrl, "_blank")
     onClose()
+  }
+
+  const handleSendViaOpenWA = async () => {
+    if (!isPhoneValid) {
+      toast({ title: "Invalid phone number", description: "Please enter a valid WhatsApp number.", variant: "destructive" })
+      return
+    }
+    setSendingOpenWA(true)
+    try {
+      const res = await fetch(`/api/orders/${encodeURIComponent(orderId)}/whatsapp`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          phone: phone.trim(),
+          message: message.trim(),
+        }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || "Failed to send via OpenWA")
+      }
+      toast({
+        title: "WhatsApp Sent via OpenWA",
+        description: `Delivered to +${data.phone || cleanPhone}`,
+      })
+      onOpenWASent?.({
+        phone: phone.trim(),
+        whatsappStatus: "sent",
+        whatsappSentAt: data.whatsappSentAt || Date.now(),
+      })
+      onClose()
+    } catch (err: any) {
+      toast({
+        title: "OpenWA Send Failed",
+        description: err.message || "Could not send message via OpenWA",
+        variant: "destructive",
+      })
+    } finally {
+      setSendingOpenWA(false)
+    }
   }
 
   const handleCopyMessage = async () => {
@@ -239,14 +283,25 @@ export function AdminWhatsAppSendModal({
             </Button>
             <Button
               type="button"
+              variant="outline"
               onClick={handleOpenWhatsApp}
-              disabled={!isPhoneValid || recalculating}
-              className="bg-[#25D366] hover:bg-[#20bd5a] text-white font-bold text-xs px-4 py-2.5 rounded-xl flex items-center gap-2 shadow-xs transition-all disabled:opacity-50"
+              disabled={!isPhoneValid || recalculating || sendingOpenWA}
+              className="text-xs font-semibold rounded-xl flex items-center gap-1.5 border-gray-300 text-gray-700"
             >
-              <MessageCircle className="h-4 w-4" />
-              <span>Open in WhatsApp</span>
+              <span>wa.me</span>
               <ExternalLink className="h-3 w-3 opacity-80" />
             </Button>
+            {orderType === "paid" && (
+              <Button
+                type="button"
+                onClick={handleSendViaOpenWA}
+                disabled={!isPhoneValid || recalculating || sendingOpenWA}
+                className="bg-[#25D366] hover:bg-[#20bd5a] text-white font-bold text-xs px-4 py-2.5 rounded-xl flex items-center gap-2 shadow-xs transition-all disabled:opacity-50"
+              >
+                {sendingOpenWA ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+                <span>{sendingOpenWA ? "Sending..." : "Send via OpenWA"}</span>
+              </Button>
+            )}
           </div>
         </div>
       </div>
