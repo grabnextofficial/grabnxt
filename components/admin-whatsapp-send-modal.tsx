@@ -89,6 +89,7 @@ export function AdminWhatsAppSendModal({
         body: JSON.stringify({
           phone: phone.trim(),
           message: message.trim(),
+          type: orderType,
         }),
       })
       const data = await res.json().catch(() => ({}))
@@ -291,17 +292,15 @@ export function AdminWhatsAppSendModal({
               <span>wa.me</span>
               <ExternalLink className="h-3 w-3 opacity-80" />
             </Button>
-            {orderType === "paid" && (
-              <Button
-                type="button"
-                onClick={handleSendViaOpenWA}
-                disabled={!isPhoneValid || recalculating || sendingOpenWA}
-                className="bg-[#25D366] hover:bg-[#20bd5a] text-white font-bold text-xs px-4 py-2.5 rounded-xl flex items-center gap-2 shadow-xs transition-all disabled:opacity-50"
-              >
-                {sendingOpenWA ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-                <span>{sendingOpenWA ? "Sending..." : "Send via OpenWA"}</span>
-              </Button>
-            )}
+            <Button
+              type="button"
+              onClick={handleSendViaOpenWA}
+              disabled={!isPhoneValid || recalculating || sendingOpenWA}
+              className="bg-[#25D366] hover:bg-[#20bd5a] text-white font-bold text-xs px-4 py-2.5 rounded-xl flex items-center gap-2 shadow-xs transition-all disabled:opacity-50"
+            >
+              {sendingOpenWA ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+              <span>{sendingOpenWA ? "Sending..." : "Send via OpenWA"}</span>
+            </Button>
           </div>
         </div>
       </div>

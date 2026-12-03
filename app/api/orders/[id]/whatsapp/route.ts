@@ -5,8 +5,8 @@ import { createOrderRecoveryToken } from '@/lib/session'
 import { formatWhatsAppPhone, DEFAULT_PENDING_TEMPLATE, DEFAULT_PAID_TEMPLATE } from '@/lib/whatsapp'
 import { createOrGetShortLink } from '@/lib/short-link'
 import { isAdminSession } from '@/lib/admin-auth'
-import { deliverOrderOnWhatsApp, resolveOrderDownloadLinks, buildOrderDeliveryMessage } from '@/lib/whatsapp-delivery'
-import { normalizeWhatsAppPhone } from '@/lib/openwa'
+import { deliverOrderOnWhatsApp, resolveOrderDownloadLinks, buildOrderDeliveryMessage, buildOrderRecoveryMessage } from '@/lib/whatsapp-delivery'
+import { getOpenWAConfig, normalizeWhatsAppPhone, sendWhatsAppText } from '@/lib/openwa'
 
 export const dynamic = 'force-dynamic'
 
@@ -135,29 +135,30 @@ export async function GET(
         .replace(/{{recovery_link}}/g, recoveryLink)
         .replace(/{{site_name}}/g, siteName)
     } else {
-      // Paid order: generate access / download links
+      // Paid order: generate direct download links using Admin's saved template
       const successUrl = `${appUrl}/checkout/success?orderId=${encodeURIComponent(order.id)}`
-      
-      downloadLinks = successUrl
+      const resolved = await resolveOrderDownloadLinks(order, appUrl)
       const template = settingsMap['whatsapp_paid_template'] || DEFAULT_PAID_TEMPLATE
 
-      message = template
-        .replace(/{{name}}/g, customerName)
-        .replace(/{{order_id}}/g, String(order.id))
-        .replace(/{{products}}/g, productNames)
-        .replace(/{{amount}}/g, `₹${originalTotal.toLocaleString('en-IN')}`)
-        .replace(/{{download_links}}/g, downloadLinks)
-        .replace(/{{access_link}}/g, successUrl)
-        .replace(/{{site_name}}/g, siteName)
+      downloadLinks =
+        resolved.links.length === 1
+          ? resolved.links[0].url
+          : resolved.links.length > 1
+          ? resolved.links.map((l, idx) => `${idx + 1}. ${l.assetName || l.productTitle}: ${l.url}`).join('\n')
+          : successUrl
 
-      const resolved = await resolveOrderDownloadLinks(order, appUrl)
-      openwaMessage = buildOrderDeliveryMessage({
+      message = buildOrderDeliveryMessage({
+        template,
         customerName,
         orderId: String(order.id),
         productNames: resolved.productNames,
+        totalAmount: originalTotal,
         links: resolved.links,
         setupNotes: resolved.setupNotes,
+        appUrl,
+        siteName,
       })
+      openwaMessage = message
     }
 
     const whatsappUrl = cleanPhone
@@ -206,12 +207,95 @@ export async function POST(
     const body = await request.json().catch(() => ({}))
     const rawPhone = typeof body?.phone === 'string' ? body.phone.trim() : ''
     const customMessage = typeof body?.message === 'string' ? body.message.trim() : ''
+    const reqType = body?.type === 'pending' ? 'pending' : 'paid'
 
     if (rawPhone && !normalizeWhatsAppPhone(rawPhone)) {
       return NextResponse.json(
         { error: 'Invalid phone number. Enter a 10-digit Indian mobile or 11-15 digit number with country code.' },
         { status: 400 }
       )
+    }
+
+    if (reqType === 'pending') {
+      const orderRows = (await executeQuery(
+        `SELECT o.*, u.displayName AS u_name, u.email AS u_email, u.phone AS u_phone
+         FROM orders o LEFT JOIN users u ON o.userId = u.uid
+         WHERE o.id = ? LIMIT 1`,
+        [id]
+      )) as any[]
+
+      if (!orderRows || orderRows.length === 0) {
+        return NextResponse.json({ error: 'Order not found' }, { status: 404 })
+      }
+
+      const order = orderRows[0]
+      const targetPhone = rawPhone || order.userPhone || order.u_phone || ''
+      const normalized = normalizeWhatsAppPhone(targetPhone)
+      if (!normalized) {
+        return NextResponse.json({ error: 'Customer phone number is missing or invalid' }, { status: 400 })
+      }
+
+      const config = await getOpenWAConfig(true)
+      let textToSend = customMessage
+      if (!textToSend) {
+        let items: any[] = []
+        try { items = Array.isArray(order.items) ? order.items : JSON.parse(order.items || '[]') } catch {}
+        const productNames = items.map((it: any) => it.title || it.name).filter(Boolean).join(', ') || 'Digital Products'
+        const originalTotal = Number(order.totalAmount || 0)
+        const discountPercent = config.recoveryDiscountPercent
+        const discountAmount = discountPercent > 0 ? Math.max(1, Math.round(originalTotal * (discountPercent / 100))) : 0
+        const discountedTotal = Math.max(1, originalTotal - discountAmount)
+
+        const recoveryToken = await createOrderRecoveryToken({
+          orderId: order.id,
+          email: order.userEmail || order.u_email || '',
+          discountPercent,
+        })
+        const fullRecoveryUrl = `${config.appUrl}/checkout?orderId=${encodeURIComponent(order.id)}&token=${encodeURIComponent(recoveryToken)}&recover=1`
+        const shortCode = await createOrGetShortLink({
+          targetUrl: fullRecoveryUrl,
+          orderId: String(order.id),
+          ttlDays: 14,
+        })
+
+        textToSend = buildOrderRecoveryMessage({
+          template: config.pendingTemplate,
+          customerName: order.userName || order.u_name || 'Customer',
+          orderId: String(order.id),
+          productNames,
+          originalAmount: originalTotal,
+          discountedAmount: discountedTotal,
+          discountPercent,
+          recoveryLink: `${config.appUrl}/r/${shortCode}`,
+          siteName: config.siteName,
+        })
+      }
+
+      const sendRes = await sendWhatsAppText({
+        phone: normalized.digits,
+        text: textToSend,
+        timeoutMs: 15000,
+        bypassEnabledCheck: true,
+      })
+
+      if (!sendRes.ok) {
+        return NextResponse.json({ success: false, error: sendRes.error || 'Failed to send via OpenWA' }, { status: 500 })
+      }
+
+      const now = Date.now()
+      await executeQuery(
+        'UPDATE orders SET whatsappReminderSentAt = ?, userPhone = COALESCE(?, userPhone), updatedAt = ? WHERE id = ?',
+        [now, rawPhone || null, now, id]
+      ).catch(() => {})
+
+      return NextResponse.json({
+        success: true,
+        orderId: id,
+        phone: sendRes.digits,
+        messageId: sendRes.messageId,
+        whatsappStatus: 'sent',
+        whatsappSentAt: now,
+      })
     }
 
     const result = await deliverOrderOnWhatsApp(id, {

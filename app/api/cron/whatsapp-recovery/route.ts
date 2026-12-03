@@ -193,10 +193,7 @@ async function handleRecoveryRun(request: NextRequest) {
       }
     }
 
-    const recoverySettingRows = (await executeQuery(
-      "SELECT value FROM settings WHERE key = 'whatsapp_recovery_discount_percent' LIMIT 1"
-    ).catch(() => [])) as any[]
-    const defaultDiscountPercent = Number(recoverySettingRows?.[0]?.value ?? 10)
+    const defaultDiscountPercent = config.recoveryDiscountPercent
 
     let sent = 0
     let skipped = 0
@@ -275,14 +272,22 @@ async function handleRecoveryRun(request: NextRequest) {
       const productNames =
         orderItems.map((it: any) => it.title || it.name).filter(Boolean).join(', ') || 'Digital Product'
       const customerName = order.userName || order.u_name || 'Customer'
+      const originalTotal = Number(order.totalAmount || 0)
+      const discountAmount =
+        defaultDiscountPercent > 0 ? Math.max(1, Math.round(originalTotal * (defaultDiscountPercent / 100))) : 0
+      const discountedTotal = Math.max(1, originalTotal - discountAmount)
 
       const message = buildOrderRecoveryMessage({
+        template: config.pendingTemplate,
         customerName,
         orderId: String(order.id),
         productNames,
-        checkoutUrl,
+        originalAmount: originalTotal,
+        discountedAmount: discountedTotal,
+        discountPercent: defaultDiscountPercent,
+        recoveryLink: checkoutUrl,
+        siteName: config.siteName,
         couponCode: prodCoupon?.coupon || null,
-        discountPercent: prodCoupon?.coupon ? null : defaultDiscountPercent,
       })
 
       const sendRes = await sendWhatsAppText({

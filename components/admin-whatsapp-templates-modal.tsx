@@ -145,6 +145,7 @@ export function AdminWhatsAppTemplatesModal({ isOpen, onClose }: WhatsAppTemplat
       .replace(/{{recovery_link}}/g, sampleData.recovery_link)
       .replace(/{{download_links}}/g, sampleData.download_links)
       .replace(/{{access_link}}/g, sampleData.download_links)
+      .replace(/{{setup_note}}/g, "No login required. Click the download link above.")
       .replace(/{{site_name}}/g, sampleData.site_name)
   }
 
@@ -165,6 +166,8 @@ export function AdminWhatsAppTemplatesModal({ isOpen, onClose }: WhatsAppTemplat
     { tag: "{{products}}", label: "Product Title(s)" },
     { tag: "{{amount}}", label: "Paid Amount" },
     { tag: "{{download_links}}", label: "Download / Access URL" },
+    { tag: "{{access_link}}", label: "Order Success Page URL" },
+    { tag: "{{setup_note}}", label: "Product Setup Note" },
     { tag: "{{site_name}}", label: "Store Name" },
   ]
 

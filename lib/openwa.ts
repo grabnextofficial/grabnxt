@@ -1,5 +1,6 @@
 import { getRequestContext } from '@cloudflare/next-on-pages'
 import { executeQuery } from '@/lib/db'
+import { DEFAULT_PAID_TEMPLATE, DEFAULT_PENDING_TEMPLATE } from '@/lib/whatsapp'
 
 export interface OpenWAConfig {
   baseUrl: string
@@ -8,6 +9,10 @@ export interface OpenWAConfig {
   enabled: boolean
   businessWhatsapp: string
   appUrl: string
+  siteName: string
+  paidTemplate: string
+  pendingTemplate: string
+  recoveryDiscountPercent: number
   source: 'database' | 'env' | 'mixed' | 'none'
   isDbConfigured: boolean
   isEnvConfigured: boolean
@@ -145,6 +150,10 @@ export async function getOpenWAConfig(forceRefresh = false): Promise<OpenWAConfi
   let dbEnabled = ''
   let dbWhatsapp = ''
   let dbAppUrl = ''
+  let dbSiteName = ''
+  let dbPaidTemplate = ''
+  let dbPendingTemplate = ''
+  let dbRecoveryDiscount = ''
 
   try {
     const rows = (await executeQuery(
@@ -154,19 +163,28 @@ export async function getOpenWAConfig(forceRefresh = false): Promise<OpenWAConfi
         'openwa_session_id',
         'whatsapp_delivery_enabled',
         'whatsapp_number',
-        'app_url'
+        'app_url',
+        'sender_name',
+        'whatsapp_paid_template',
+        'whatsapp_pending_template',
+        'whatsapp_recovery_discount_percent'
       )`
     ).catch(() => [])) as any[]
 
     if (Array.isArray(rows)) {
       for (const r of rows) {
-        const val = String(r.value || '').trim()
+        const rawVal = String(r.value || '')
+        const val = rawVal.trim()
         if (r.key === 'openwa_base_url') dbBaseUrl = val.replace(/\/+$/, '')
         if (r.key === 'openwa_api_key') dbApiKey = val
         if (r.key === 'openwa_session_id') dbSessionId = val
         if (r.key === 'whatsapp_delivery_enabled') dbEnabled = val.toLowerCase()
         if (r.key === 'whatsapp_number') dbWhatsapp = val
         if (r.key === 'app_url') dbAppUrl = val.replace(/\/+$/, '')
+        if (r.key === 'sender_name') dbSiteName = val
+        if (r.key === 'whatsapp_paid_template' && val) dbPaidTemplate = rawVal
+        if (r.key === 'whatsapp_pending_template' && val) dbPendingTemplate = rawVal
+        if (r.key === 'whatsapp_recovery_discount_percent') dbRecoveryDiscount = val
       }
     }
   } catch (err) {
@@ -180,6 +198,12 @@ export async function getOpenWAConfig(forceRefresh = false): Promise<OpenWAConfi
   const enabled = enabledStr === 'true' || enabledStr === '1'
   const businessWhatsapp = (dbWhatsapp || envWhatsapp || '917500167987').replace(/[^0-9]/g, '')
   const appUrl = dbAppUrl || envAppUrl || 'https://grabnext.pages.dev'
+  const siteName = dbSiteName || (getEnv('BREVO_SENDER_NAME') || '').trim() || 'GrabNext'
+  const paidTemplate = dbPaidTemplate || DEFAULT_PAID_TEMPLATE
+  const pendingTemplate = dbPendingTemplate || DEFAULT_PENDING_TEMPLATE
+  const parsedDiscount = Number(dbRecoveryDiscount)
+  const recoveryDiscountPercent =
+    dbRecoveryDiscount !== '' && !isNaN(parsedDiscount) ? Math.max(0, Math.min(90, parsedDiscount)) : 10
 
   const isDbConfigured = Boolean(dbBaseUrl && dbApiKey && dbSessionId)
   const isEnvConfigured = Boolean(envBaseUrl && envApiKey && envSessionId)
@@ -198,6 +222,10 @@ export async function getOpenWAConfig(forceRefresh = false): Promise<OpenWAConfi
     enabled,
     businessWhatsapp,
     appUrl,
+    siteName,
+    paidTemplate,
+    pendingTemplate,
+    recoveryDiscountPercent,
     source,
     isDbConfigured,
     isEnvConfigured,

@@ -1,5 +1,6 @@
 import { executeQuery } from '@/lib/db'
 import { createDownloadToken } from '@/lib/session'
+import { DEFAULT_PAID_TEMPLATE, DEFAULT_PENDING_TEMPLATE } from '@/lib/whatsapp'
 import {
   getOpenWAConfig,
   normalizeWhatsAppPhone,
@@ -189,80 +190,89 @@ export async function resolveOrderDownloadLinks(order: any, appUrl: string): Pro
 }
 
 /**
- * Builds the plain-text Hinglish/English WhatsApp product delivery message (NO emojis, NO **).
+ * Formats an order paid/delivery message using the Admin's saved WhatsApp Paid Template.
  */
 export function buildOrderDeliveryMessage(params: {
+  template?: string | null
   customerName: string
   orderId: string
   productNames: string
+  totalAmount?: number
   links: ResolvedDownloadLink[]
   setupNotes?: string[]
+  appUrl?: string
+  siteName?: string
 }): string {
   const name = (params.customerName || 'Customer').trim()
-  const lines: string[] = [
-    `Namaste ${name} ji,`,
-    '',
-    'GrabNext par aapka payment confirm ho gaya hai.',
-    `Order ID: ${params.orderId}`,
-    `Product: ${params.productNames}`,
-    '',
-    'Aapke download link(s) yahan hain:',
-  ]
+  const siteName = (params.siteName || 'GrabNext').trim()
+  const cleanAppUrl = (params.appUrl || 'https://grabnext.pages.dev').replace(/\/+$/, '')
+  const accessLink = `${cleanAppUrl}/checkout/success?orderId=${encodeURIComponent(params.orderId)}`
 
-  if (params.links.length === 1) {
-    lines.push(params.links[0].url)
-  } else {
-    params.links.forEach((l, idx) => {
-      const label = l.assetName || l.productTitle || `File ${idx + 1}`
-      lines.push(`${idx + 1}. ${label}: ${l.url}`)
-    })
+  const downloadLinksText =
+    params.links.length === 1
+      ? params.links[0].url
+      : params.links.length > 1
+      ? params.links
+          .map((l, idx) => `${idx + 1}. ${l.assetName || l.productTitle || `File ${idx + 1}`}: ${l.url}`)
+          .join('\n')
+      : accessLink
+
+  const formattedAmount = `₹${Number(params.totalAmount || 0).toLocaleString('en-IN')}`
+  const setupNoteText = params.setupNotes && params.setupNotes.length > 0 ? params.setupNotes.join(' | ') : ''
+  const rawTemplate = params.template && params.template.trim() ? params.template : DEFAULT_PAID_TEMPLATE
+  const hasSetupTag = /{{setup_note}}/i.test(rawTemplate)
+
+  let rendered = rawTemplate
+    .replace(/{{name}}/g, name)
+    .replace(/{{order_id}}/g, String(params.orderId))
+    .replace(/{{products}}/g, params.productNames)
+    .replace(/{{amount}}/g, formattedAmount)
+    .replace(/{{download_links}}/g, downloadLinksText)
+    .replace(/{{access_link}}/g, accessLink)
+    .replace(/{{site_name}}/g, siteName)
+    .replace(/{{setup_note}}/g, setupNoteText)
+
+  if (setupNoteText && !hasSetupTag) {
+    rendered = `${rendered.trim()}\n\nSetup Note: ${setupNoteText}`
   }
 
-  lines.push('')
-  if (params.setupNotes && params.setupNotes.length > 0) {
-    lines.push(`Setup Note: ${params.setupNotes.join(' | ')}`)
-  } else {
-    lines.push('Note: Kisi login ki zaroorat nahi hai. Upar diye gaye link par click karke aap turant download aur access kar sakte hain.')
-  }
-
-  lines.push('')
-  lines.push('Setup ya link me koi bhi help chahiye ho to yahin WhatsApp par message kar sakte ho.')
-
-  return sanitizePlainWhatsAppText(lines.join('\n'))
+  return rendered.trim()
 }
 
 /**
- * Builds the polite plain-text abandoned/pending order reminder (NO emojis, NO **).
+ * Formats a pending/abandoned order recovery message using the Admin's saved WhatsApp Pending Template.
  */
 export function buildOrderRecoveryMessage(params: {
+  template?: string | null
   customerName: string
   orderId: string
   productNames: string
-  checkoutUrl: string
+  originalAmount: number
+  discountedAmount: number
+  discountPercent: number
+  recoveryLink: string
+  siteName?: string
   couponCode?: string | null
-  discountPercent?: number | null
 }): string {
   const name = (params.customerName || 'Customer').trim()
-  const lines: string[] = [
-    `Namaste ${name} ji,`,
-    '',
-    `Aapka GrabNext par order ${params.orderId} (${params.productNames}) incomplete reh gaya tha.`,
-    'Aap bina login kiye neeche diye link par click karke apna order complete kar sakte hain:',
-    params.checkoutUrl,
-  ]
+  const siteName = (params.siteName || 'GrabNext').trim()
+  const rawTemplate = params.template && params.template.trim() ? params.template : DEFAULT_PENDING_TEMPLATE
 
-  if (params.couponCode) {
-    lines.push('')
-    lines.push(`Active Offer: Checkout par code ${params.couponCode} apply hai / use kar sakte hain.`)
-  } else if (params.discountPercent && params.discountPercent > 0) {
-    lines.push('')
-    lines.push(`Special Offer: Is link se complete karne par aapko ${params.discountPercent}% extra discount milega.`)
+  let rendered = rawTemplate
+    .replace(/{{name}}/g, name)
+    .replace(/{{order_id}}/g, String(params.orderId))
+    .replace(/{{products}}/g, params.productNames)
+    .replace(/{{original_amount}}/g, `₹${Number(params.originalAmount || 0).toLocaleString('en-IN')}`)
+    .replace(/{{amount}}/g, `₹${Number(params.discountedAmount || 0).toLocaleString('en-IN')}`)
+    .replace(/{{discount}}/g, `${Number(params.discountPercent || 0)}%`)
+    .replace(/{{recovery_link}}/g, params.recoveryLink)
+    .replace(/{{site_name}}/g, siteName)
+
+  if (params.couponCode && !rendered.includes(params.couponCode)) {
+    rendered = `${rendered.trim()}\n\nCoupon Code: ${params.couponCode}`
   }
 
-  lines.push('')
-  lines.push('Payment ke baad download link turant mil jayega. Koi bhi sawaal ho to yahin message kar sakte ho.')
-
-  return sanitizePlainWhatsAppText(lines.join('\n'))
+  return rendered.trim()
 }
 
 async function updateOrderWhatsAppColumns(orderId: string, fields: {
@@ -420,18 +430,22 @@ export async function deliverOrderOnWhatsApp(
       return { ok: false, orderId, status: 'failed', error: errMsg }
     }
 
-    // 5. Resolve download links and build clean plain-text message
+    // 5. Resolve download links and build message from Admin's saved WhatsApp Paid Template
     const customerName = order.userName || order.u_name || 'Customer'
-    let messageText = options?.customMessage ? sanitizePlainWhatsAppText(options.customMessage) : ''
+    let messageText = options?.customMessage ? options.customMessage.trim() : ''
 
     if (!messageText) {
       const resolved = await resolveOrderDownloadLinks(order, config.appUrl)
       messageText = buildOrderDeliveryMessage({
+        template: config.paidTemplate,
         customerName,
         orderId: String(order.id),
         productNames: resolved.productNames,
+        totalAmount: Number(order.totalAmount || 0),
         links: resolved.links,
         setupNotes: resolved.setupNotes,
+        appUrl: config.appUrl,
+        siteName: config.siteName,
       })
     }
 
