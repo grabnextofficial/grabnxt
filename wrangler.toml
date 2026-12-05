@@ -5,5 +5,5 @@ pages_build_output_dir = ".vercel/output/static"
 
 [[d1_databases]]
 binding = "DB"
-database_name = "my-ecommerce-db"
-database_id = "f4d9bd37-724c-4d2f-ac48-73629b4f734f"
+database_name = "grab-next-db"
+database_id = "a4248ab8-59d1-4cab-997d-2698493215f2"
