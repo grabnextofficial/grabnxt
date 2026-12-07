@@ -11,12 +11,14 @@ export function MobileBottomNav() {
   const { totalItems, setDrawerOpen } = useCart()
   const { user } = useAuth()
 
-  // Do not show on checkout, admin dashboard, or product detail page (which has its own high-converting Sticky Buy Bar)
+  // Do not show on checkout, admin dashboard, standalone landing funnels, or product detail page
   if (
     !pathname ||
     pathname.startsWith("/checkout") ||
     pathname.startsWith("/admin") ||
-    pathname.startsWith("/products/")
+    pathname.startsWith("/products/") ||
+    pathname.startsWith("/capcut-pro") ||
+    pathname.startsWith("/capcut-prp")
   ) {
     return null
   }

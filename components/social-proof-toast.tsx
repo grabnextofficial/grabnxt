@@ -64,12 +64,14 @@ export function SocialProofToast() {
   const [isDismissed, setIsDismissed] = useState(false)
   const isHoveredRef = useRef(false)
 
-  // Do not show on checkout, software landing funnels, or admin panel
+  // Do not show on checkout, software/capcut landing funnels, or admin panel
   const isHiddenRoute =
     !pathname ||
     pathname.startsWith("/checkout") ||
     pathname.startsWith("/admin") ||
-    pathname.startsWith("/software")
+    pathname.startsWith("/software") ||
+    pathname.startsWith("/capcut-pro") ||
+    pathname.startsWith("/capcut-prp")
 
   useEffect(() => {
     if (isHiddenRoute || isDismissed) return

@@ -26,8 +26,14 @@ export function WhatsAppToggle({
     return () => clearInterval(interval)
   }, [])
 
-  // Hide on admin panel, software landing page, or when cart drawer is open to prevent covering checkout buttons
-  if (pathname?.startsWith("/admin") || pathname?.startsWith("/software") || isDrawerOpen) {
+  // Hide on admin panel, standalone landing funnels, or when cart drawer is open to prevent covering checkout buttons
+  if (
+    pathname?.startsWith("/admin") ||
+    pathname?.startsWith("/software") ||
+    pathname?.startsWith("/capcut-pro") ||
+    pathname?.startsWith("/capcut-prp") ||
+    isDrawerOpen
+  ) {
     return null
   }
 
