@@ -118,8 +118,8 @@ export function ProductDiscountPopup({
         className="relative w-full max-w-md sm:max-w-lg bg-white dark:bg-slate-900 rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden transform animate-in zoom-in-95 duration-200 flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Subtle top brand accent line */}
-        <div className="h-1.5 bg-emerald-600" />
+        {/* GrabNext Brand Gradient Accent Line */}
+        <div className="h-1.5 bg-gradient-to-r from-purple-600 via-pink-500 to-orange-500" />
 
         {/* Close Button */}
         <button
@@ -133,8 +133,8 @@ export function ProductDiscountPopup({
         <div className="p-5 sm:p-6 space-y-4">
           {/* Header: Clean Tag & Clear English Headline */}
           <div className="space-y-1.5 pr-8">
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
-              <Tag className="h-3 w-3" />
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider bg-purple-50 text-purple-700 dark:bg-purple-950/60 dark:text-purple-300 border border-purple-200 dark:border-purple-800">
+              <Tag className="h-3 w-3 text-pink-600 dark:text-pink-400" />
               <span>{tagText}</span>
             </div>
 
@@ -144,9 +144,9 @@ export function ProductDiscountPopup({
           </div>
 
           {/* Clean 2-Column Deal Box (Pricing + Urgency Timer) */}
-          <div className="bg-slate-50 dark:bg-slate-800/50 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 p-4 grid grid-cols-1 sm:grid-cols-2 gap-4 items-center">
+          <div className="bg-[#fdfaf6] dark:bg-slate-800/50 rounded-2xl border border-purple-200/70 dark:border-slate-700/80 p-4 grid grid-cols-1 sm:grid-cols-2 gap-4 items-center">
             {/* Column 1: Pricing */}
-            <div className="flex flex-col justify-center sm:border-r sm:border-slate-200 dark:sm:border-slate-700/80 sm:pr-4">
+            <div className="flex flex-col justify-center sm:border-r sm:border-purple-200/70 dark:sm:border-slate-700/80 sm:pr-4">
               <div className="flex items-center gap-2">
                 <span className="text-xs font-medium text-slate-500 dark:text-slate-400">Regular Price:</span>
                 <span className="text-sm font-semibold text-slate-400 line-through">
@@ -155,12 +155,12 @@ export function ProductDiscountPopup({
               </div>
 
               <div className="flex items-baseline gap-2 mt-0.5">
-                <span className="text-3xl sm:text-4xl font-black text-emerald-600 dark:text-emerald-400 font-mono tracking-tight">
+                <span className="text-3xl sm:text-4xl font-black bg-clip-text text-transparent bg-gradient-to-r from-purple-600 via-pink-500 to-orange-500 font-mono tracking-tight">
                   {formatPrice(discountedPrice)}
                 </span>
               </div>
 
-              <div className="mt-1.5 inline-flex items-center gap-1 text-xs font-bold text-emerald-800 dark:text-emerald-300 bg-emerald-100/90 dark:bg-emerald-950/80 px-2.5 py-0.5 rounded-md w-fit">
+              <div className="mt-1.5 inline-flex items-center gap-1 text-xs font-bold text-purple-800 dark:text-purple-200 bg-purple-100/90 dark:bg-purple-950/80 px-2.5 py-0.5 rounded-md w-fit">
                 <span>{savingsText}</span>
               </div>
             </div>
@@ -168,19 +168,19 @@ export function ProductDiscountPopup({
             {/* Column 2: Urgency Timer */}
             <div className="flex flex-col items-center sm:items-start justify-center">
               <div className="flex items-center gap-1 text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1.5">
-                <Clock className="h-3.5 w-3.5 text-amber-500 shrink-0" />
+                <Clock className="h-3.5 w-3.5 text-orange-500 shrink-0" />
                 <span>Offer Expires In</span>
               </div>
 
               <div className="flex items-center gap-1.5">
-                <div className="bg-slate-900 text-white dark:bg-black px-3 py-1 rounded-xl font-mono text-xl sm:text-2xl font-bold min-w-[52px] text-center shadow-xs">
+                <div className="bg-slate-900 text-white dark:bg-black px-3 py-1 rounded-xl font-mono text-xl sm:text-2xl font-bold min-w-[52px] text-center shadow-xs border border-purple-500/30">
                   {String(minutes).padStart(2, "0")}
-                  <span className="block text-[8px] text-slate-400 font-sans tracking-wider -mt-1 font-semibold">MIN</span>
+                  <span className="block text-[8px] text-purple-300 font-sans tracking-wider -mt-1 font-semibold">MIN</span>
                 </div>
-                <span className="text-xl font-bold text-slate-400">:</span>
-                <div className="bg-slate-900 text-white dark:bg-black px-3 py-1 rounded-xl font-mono text-xl sm:text-2xl font-bold min-w-[52px] text-center shadow-xs">
+                <span className="text-xl font-bold text-purple-400">:</span>
+                <div className="bg-slate-900 text-white dark:bg-black px-3 py-1 rounded-xl font-mono text-xl sm:text-2xl font-bold min-w-[52px] text-center shadow-xs border border-purple-500/30">
                   {String(seconds).padStart(2, "0")}
-                  <span className="block text-[8px] text-slate-400 font-sans tracking-wider -mt-1 font-semibold">SEC</span>
+                  <span className="block text-[8px] text-purple-300 font-sans tracking-wider -mt-1 font-semibold">SEC</span>
                 </div>
               </div>
 
@@ -195,7 +195,7 @@ export function ProductDiscountPopup({
             <button
               onClick={handleClaim}
               disabled={isClaiming}
-              className="w-full flex items-center justify-center gap-2 py-3.5 px-5 rounded-2xl font-bold text-white text-base bg-emerald-600 hover:bg-emerald-500 active:scale-[0.99] shadow-lg shadow-emerald-600/25 transition-all cursor-pointer disabled:opacity-75"
+              className="w-full flex items-center justify-center gap-2 py-3.5 px-5 rounded-2xl font-bold text-white text-base bg-gradient-to-r from-purple-600 via-pink-500 to-orange-500 hover:brightness-105 active:scale-[0.99] shadow-lg shadow-purple-500/25 transition-all cursor-pointer disabled:opacity-75"
             >
               <Zap className="h-4 w-4 fill-white shrink-0" />
               <span>
