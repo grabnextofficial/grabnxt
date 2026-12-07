@@ -96,6 +96,8 @@ export interface CartItem {
   productId: string
   product: Product
   quantity: number
+  isFreeBonus?: boolean
+  bonusForProductId?: string
 }
 
 export interface Order {

@@ -288,6 +288,7 @@ export default function CheckoutPage() {
             items: activeItems.map((i) => ({
               productId: i.productId,
               quantity: i.quantity || 1,
+              isFreeBonus: Boolean((i as any).isFreeBonus),
             })),
           }),
         })
@@ -345,6 +346,7 @@ export default function CheckoutPage() {
           items: activeItems.map((i) => ({
             productId: i.productId,
             quantity: i.quantity || 1,
+            isFreeBonus: Boolean((i as any).isFreeBonus),
           })),
         }),
       })
@@ -807,6 +809,7 @@ export default function CheckoutPage() {
             items: activeItems.map((i) => ({
               productId: i.productId,
               quantity: i.quantity || 1,
+              isFreeBonus: Boolean((i as any).isFreeBonus),
             })),
             couponCode: appliedCoupon?.code || null,
             couponProductId: appliedCoupon?.isProductScoped ? (appliedCoupon.eligibleProductIds?.[0] || null) : null,
@@ -1030,22 +1033,40 @@ export default function CheckoutPage() {
                       </p>
                     </div>
                     <div className="text-right shrink-0">
-                      <span className="font-black text-slate-900 dark:text-white text-xs">
-                        {formatPrice(item.product.price * item.quantity)}
-                      </span>
-                      {item.quantity > 1 && (
-                        <span className="block text-[10px] text-slate-400">Qty: {item.quantity}</span>
-                      )}
-                      {activeItems.length > 1 && (
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveItem(item.productId)}
-                          className="flex items-center gap-0.5 text-[10px] font-semibold text-red-500 hover:text-red-600 dark:text-red-400 dark:hover:text-red-300 mt-1 ml-auto cursor-pointer transition-colors"
-                          title="Remove item"
-                        >
-                          <Trash2 className="w-3 h-3" />
-                          <span>Remove</span>
-                        </button>
+                      {(item as any).isFreeBonus || item.product.price === 0 ? (
+                        <div className="flex flex-col items-end gap-0.5">
+                          <span className="text-[10px] font-black bg-emerald-600 text-white px-2 py-0.5 rounded-full">
+                            FREE BONUS
+                          </span>
+                          <span className="font-black text-emerald-600 dark:text-emerald-400 text-xs">
+                            ₹0
+                            {item.product.originalPrice ? (
+                              <span className="text-[10px] text-slate-400 line-through ml-1">
+                                {formatPrice(item.product.originalPrice)}
+                              </span>
+                            ) : null}
+                          </span>
+                        </div>
+                      ) : (
+                        <>
+                          <span className="font-black text-slate-900 dark:text-white text-xs">
+                            {formatPrice(item.product.price * item.quantity)}
+                          </span>
+                          {item.quantity > 1 && (
+                            <span className="block text-[10px] text-slate-400">Qty: {item.quantity}</span>
+                          )}
+                          {activeItems.filter((it) => !(it as any).isFreeBonus).length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveItem(item.productId)}
+                              className="flex items-center gap-0.5 text-[10px] font-semibold text-red-500 hover:text-red-600 dark:text-red-400 dark:hover:text-red-300 mt-1 ml-auto cursor-pointer transition-colors"
+                              title="Remove item"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                              <span>Remove</span>
+                            </button>
+                          )}
+                        </>
                       )}
                     </div>
                   </div>
@@ -1369,19 +1390,37 @@ export default function CheckoutPage() {
                       <p className="text-slate-400 text-[10px] mt-0.5">Qty: {item.quantity}</p>
                     </div>
                     <div className="text-right shrink-0">
-                      <span className="font-black text-slate-900 dark:text-white text-sm">
-                        {formatPrice(item.product.price * item.quantity)}
-                      </span>
-                      {activeItems.length > 1 && (
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveItem(item.productId)}
-                          className="flex items-center gap-0.5 text-[10px] font-semibold text-red-500 hover:text-red-600 dark:text-red-400 dark:hover:text-red-300 mt-1 ml-auto cursor-pointer transition-colors"
-                          title="Remove item"
-                        >
-                          <Trash2 className="w-3 h-3" />
-                          <span>Remove</span>
-                        </button>
+                      {(item as any).isFreeBonus || item.product.price === 0 ? (
+                        <div className="flex flex-col items-end gap-0.5">
+                          <span className="text-[10px] font-black bg-emerald-600 text-white px-2 py-0.5 rounded-full">
+                            FREE BONUS
+                          </span>
+                          <span className="font-black text-emerald-600 dark:text-emerald-400 text-sm">
+                            ₹0
+                            {item.product.originalPrice ? (
+                              <span className="text-[11px] text-slate-400 line-through ml-1">
+                                {formatPrice(item.product.originalPrice)}
+                              </span>
+                            ) : null}
+                          </span>
+                        </div>
+                      ) : (
+                        <>
+                          <span className="font-black text-slate-900 dark:text-white text-sm">
+                            {formatPrice(item.product.price * item.quantity)}
+                          </span>
+                          {activeItems.filter((it) => !(it as any).isFreeBonus).length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveItem(item.productId)}
+                              className="flex items-center gap-0.5 text-[10px] font-semibold text-red-500 hover:text-red-600 dark:text-red-400 dark:hover:text-red-300 mt-1 ml-auto cursor-pointer transition-colors"
+                              title="Remove item"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                              <span>Remove</span>
+                            </button>
+                          )}
+                        </>
                       )}
                     </div>
                   </div>

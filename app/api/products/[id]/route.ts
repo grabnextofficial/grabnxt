@@ -207,7 +207,7 @@ export async function PUT(request: NextRequest, { params }: { params: { id: stri
   }
 }
 
-// PATCH /api/products/[id] — Quick toggle of fields (e.g. discount popup)
+// PATCH /api/products/[id] — Quick toggle of fields (e.g. discount popup, pageType)
 export async function PATCH(request: NextRequest, { params }: { params: { id: string } }) {
   try {
     const isAdmin = await isAdminSession()
@@ -217,16 +217,25 @@ export async function PATCH(request: NextRequest, { params }: { params: { id: st
 
     const data = await request.json()
     const now = Date.now()
-
-    await executeQuery('ALTER TABLE products ADD COLUMN enableDiscountPopup INTEGER DEFAULT 0').catch(() => {})
+    const result: Record<string, any> = { success: true }
 
     if (data.enableDiscountPopup !== undefined) {
+      await executeQuery('ALTER TABLE products ADD COLUMN enableDiscountPopup INTEGER DEFAULT 0').catch(() => {})
       const val = data.enableDiscountPopup ? 1 : 0
       await executeQuery('UPDATE products SET enableDiscountPopup = ?, updatedAt = ? WHERE id = ?', [val, now, params.id])
-      return NextResponse.json({ success: true, enableDiscountPopup: val })
+      result.enableDiscountPopup = val
     }
 
-    return NextResponse.json({ success: true })
+    if (data.pageType !== undefined) {
+      await executeQuery("ALTER TABLE products ADD COLUMN pageType TEXT DEFAULT 'shop'").catch(() => {})
+      const pageTypeVal = data.pageType === 'landing' ? 'landing' : 'shop'
+      await executeQuery('UPDATE products SET pageType = ?, updatedAt = ? WHERE id = ?', [pageTypeVal, now, params.id])
+      result.pageType = pageTypeVal
+    }
+
+    await Promise.all([invalidateHomeCache(), invalidateEdgeCache([CACHE_KEYS.ADMIN_STATS])])
+
+    return NextResponse.json(result)
   } catch (error: any) {
     return NextResponse.json({ error: error.message }, { status: 500 })
   }

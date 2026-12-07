@@ -7,6 +7,7 @@ import { executeQuery } from '@/lib/db'
 import { Product } from '@/lib/types'
 import { getSiteUrl } from '@/lib/site'
 import { normalizeProductData } from '@/lib/image-url'
+import { CAPCUT_BONUS_DEFS, CAPCUT_BONUS_FALLBACKS } from '@/lib/capcut-offer'
 import { CapcutLandingClient } from './capcut-landing-client'
 
 const FALLBACK_CAPCUT_PRODUCT: Product = {
@@ -142,8 +143,41 @@ export async function generateMetadata(): Promise<Metadata> {
   }
 }
 
+const getCapcutBonusProducts = cache(async (): Promise<Product[]> => {
+  try {
+    const bonusIds = CAPCUT_BONUS_DEFS.map((b) => b.id)
+    const bonusSlugs = CAPCUT_BONUS_DEFS.map((b) => b.slug)
+    const rows = await executeQuery(
+      `SELECT id, slug, title, price, originalPrice, category, imageUrl FROM products WHERE id IN (?, ?) OR slug IN (?, ?)`,
+      [...bonusIds, ...bonusSlugs]
+    )
+    if (!Array.isArray(rows) || rows.length === 0) return CAPCUT_BONUS_FALLBACKS
+    return CAPCUT_BONUS_DEFS.map((def, i) => {
+      const match = rows.find(
+        (r: any) =>
+          String(r.id || '').toLowerCase() === def.id ||
+          String(r.slug || '').toLowerCase() === def.slug
+      )
+      const fb = CAPCUT_BONUS_FALLBACKS[i]
+      if (!match) return fb
+      const norm = normalizeProductData(match)
+      return {
+        ...fb,
+        id: norm.id || fb.id,
+        slug: norm.slug || fb.slug,
+        title: norm.title || fb.title,
+        price: 0,
+        originalPrice: Number(norm.price) || Number(norm.originalPrice) || fb.originalPrice,
+        imageUrl: norm.imageUrl || fb.imageUrl,
+      }
+    })
+  } catch {
+    return CAPCUT_BONUS_FALLBACKS
+  }
+})
+
 export default async function CapcutProLandingPage() {
-  const product = await getCapcutProduct()
+  const [product, bonusProducts] = await Promise.all([getCapcutProduct(), getCapcutBonusProducts()])
   const siteUrl = getSiteUrl()
   const productUrl = `${siteUrl}/capcut-pro`
 
@@ -184,7 +218,7 @@ export default async function CapcutProLandingPage() {
           }),
         }}
       />
-      <CapcutLandingClient initialProduct={product} />
+      <CapcutLandingClient initialProduct={product} bonusProducts={bonusProducts} />
     </>
   )
 }

@@ -6,6 +6,7 @@ import { isAdminSession } from '@/lib/admin-auth'
 import { evaluateCouponForItems, type CouponCartItem } from '@/lib/coupon-utils'
 import { CACHE_KEYS, invalidateEdgeCache } from '@/lib/edge-cache'
 import { triggerWhatsAppDeliveryAsync } from '@/lib/whatsapp-delivery'
+import { isCapcutProProduct, isAllowedCapcutBonusProduct } from '@/lib/capcut-offer'
 
 export const dynamic = 'force-dynamic'
 
@@ -216,6 +217,14 @@ export async function POST(request: NextRequest) {
     const verifiedItems: any[] = []
     const couponItems: CouponCartItem[] = []
 
+    // Check if CapCut Pro is present in this order (enables server-verified ₹0 bonus items)
+    const capcutParentProd = clientItems
+      .map((ci: any) => {
+        const pid = ci.productId || ci.id
+        return productMap.get(pid) || (typeof pid === 'string' ? productMap.get(pid.toLowerCase()) : null)
+      })
+      .find((dbProd: any) => isCapcutProProduct(dbProd))
+
     for (const clientItem of clientItems) {
       const pid = clientItem.productId || clientItem.id
       const dbProd = productMap.get(pid) || (typeof pid === 'string' ? productMap.get(pid.toLowerCase()) : null)
@@ -224,8 +233,13 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: `Product not found: ${pid}` }, { status: 400 })
       }
 
-      const qty       = Math.max(1, parseInt(clientItem.quantity, 10) || 1)
-      const unitPrice = Number(dbProd.price) || 0
+      const isVerifiedFreeBonus =
+        Boolean(clientItem.isFreeBonus) &&
+        Boolean(capcutParentProd) &&
+        isAllowedCapcutBonusProduct(dbProd)
+
+      const qty       = isVerifiedFreeBonus ? 1 : Math.max(1, parseInt(clientItem.quantity, 10) || 1)
+      const unitPrice = isVerifiedFreeBonus ? 0 : (Number(dbProd.price) || 0)
       calculatedSubtotal += unitPrice * qty
 
       verifiedItems.push({
@@ -235,6 +249,7 @@ export async function POST(request: NextRequest) {
         quantity:    qty,
         imageUrl:    dbProd.imageUrl    || clientItem.imageUrl || null,
         downloadUrl: dbProd.downloadUrl || null,
+        ...(isVerifiedFreeBonus ? { isFreeBonus: true, bonusForProductId: capcutParentProd.id } : {}),
       })
 
       couponItems.push({

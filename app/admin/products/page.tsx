@@ -12,7 +12,7 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
-import { fetchProducts, createD1Product, updateD1Product, deleteD1Product, fetchCategories, reorderD1Products, toggleProductDiscountPopup } from "@/lib/d1-client"
+import { fetchProducts, createD1Product, updateD1Product, deleteD1Product, fetchCategories, reorderD1Products, toggleProductDiscountPopup, toggleProductPageType } from "@/lib/d1-client"
 import { Plus, Search, Trash2, Edit, Loader2, Upload, ImageIcon, FileText, Video, Link as LinkIcon, File as FileIcon, X, ArrowUp, ArrowDown, ArrowUpDown, Save, Check, Zap } from "lucide-react"
 import { toast } from "@/hooks/use-toast"
 import type { Product, DigitalAsset } from "@/lib/types"
@@ -599,15 +599,16 @@ export default function ProductsPage() {
               <TableHead>Category</TableHead>
               <TableHead>Price</TableHead>
               <TableHead>50% Off Popup</TableHead>
+              <TableHead>Page Mode</TableHead>
               <TableHead>Status</TableHead>
               <TableHead className="text-right">Actions</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {loading ? (
-              <TableRow><TableCell colSpan={8} className="text-center py-10"><Loader2 className="h-6 w-6 animate-spin mx-auto" /></TableCell></TableRow>
+              <TableRow><TableCell colSpan={9} className="text-center py-10"><Loader2 className="h-6 w-6 animate-spin mx-auto" /></TableCell></TableRow>
             ) : filtered.length === 0 ? (
-              <TableRow><TableCell colSpan={8} className="text-center py-10 text-gray-500">No products found</TableCell></TableRow>
+              <TableRow><TableCell colSpan={9} className="text-center py-10 text-gray-500">No products found</TableCell></TableRow>
             ) : (
               filtered.map((product, index) => (
                 <TableRow key={product.id} className="hover:bg-slate-50/80 transition-colors">
@@ -686,6 +687,34 @@ export default function ProductsPage() {
                       />
                       <span className={`text-[11px] font-bold ${product.enableDiscountPopup ? "text-amber-600 bg-amber-50 px-2 py-0.5 rounded border border-amber-200" : "text-gray-400"}`}>
                         {product.enableDiscountPopup ? `ON (${product.discountPopupType === 'fixed' ? `₹${product.discountPopupAmount || 0}` : `${product.discountPopupPercent || 50}%`})` : "OFF"}
+                      </span>
+                    </div>
+                  </TableCell>
+                  <TableCell>
+                    <div className="flex items-center gap-2">
+                      <Switch
+                        checked={product.pageType === "landing"}
+                        onCheckedChange={async (checked) => {
+                          const nextType = checked ? "landing" : "shop"
+                          setProducts(prev => prev.map(p => p.id === product.id ? { ...p, pageType: nextType } : p))
+                          try {
+                            await toggleProductPageType(product.id, nextType)
+                            toast({
+                              title: nextType === "landing" ? "🚀 Landing Page Active" : "🛍️ Shop Product Page Active",
+                              description: `/products/${product.slug || product.id} now opens as ${nextType === "landing" ? "Landing Page" : "Shop Product Page"}.`,
+                            })
+                          } catch (err: any) {
+                            setProducts(prev => prev.map(p => p.id === product.id ? { ...p, pageType: checked ? "shop" : "landing" } : p))
+                            toast({ title: "Failed to switch page mode", description: err.message, variant: "destructive" })
+                          }
+                        }}
+                      />
+                      <span className={`text-[11px] font-bold px-2 py-0.5 rounded border ${
+                        product.pageType === "landing"
+                          ? "text-purple-700 bg-purple-50 border-purple-200"
+                          : "text-slate-600 bg-slate-50 border-slate-200"
+                      }`}>
+                        {product.pageType === "landing" ? "Landing" : "Shop"}
                       </span>
                     </div>
                   </TableCell>

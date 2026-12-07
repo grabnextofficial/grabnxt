@@ -3,6 +3,7 @@
 import * as React from "react"
 import { createContext, useContext, useEffect, useState, useRef, type ReactNode } from "react"
 import { toast } from "@/hooks/use-toast"
+import { isAllowedCapcutBonusProduct } from "@/lib/capcut-offer"
 import type { Product, CartItem } from "@/lib/types"
 
 const CART_STORAGE_KEY = "digital-store-cart"
@@ -67,6 +68,7 @@ interface CartContextType {
   totalAmount: number
   addToCart: (product: Product, quantity?: number, openDrawer?: boolean) => void
   replaceCart: (product: Product, quantity?: number, openDrawer?: boolean) => void
+  replaceCartWithBonuses: (product: Product, bonusProducts: Product[], openDrawer?: boolean) => void
   removeFromCart: (productId: string) => void
   updateQuantity: (productId: string, quantity: number) => void
   clearCart: (silent?: boolean) => void
@@ -82,6 +84,7 @@ const CartContext = createContext<CartContextType>({
   totalAmount: 0,
   addToCart: () => { },
   replaceCart: () => { },
+  replaceCartWithBonuses: () => { },
   removeFromCart: () => { },
   updateQuantity: () => { },
   clearCart: () => { },
@@ -138,35 +141,52 @@ export const CartProvider = ({ children }: CartProviderProps) => {
       setItems((prevItems) => {
         if (prevItems.length === 0) return prevItems
         let hasChanges = false
-        const updated = prevItems.map((item) => {
-          const fresh = productMap.get(item.productId) || (item.product?.id ? productMap.get(item.product.id) : null)
-          if (!fresh) return item
+        const nonBonusIds = new Set(
+          prevItems
+            .filter((it) => !it.isFreeBonus)
+            .map((it) => String(it.productId).toLowerCase())
+        )
+        const updated = prevItems
+          .filter((item) => {
+            if (!item.isFreeBonus) return true
+            const parentOk =
+              item.bonusForProductId &&
+              nonBonusIds.has(String(item.bonusForProductId).toLowerCase()) &&
+              isAllowedCapcutBonusProduct(item.product)
+            if (!parentOk) hasChanges = true
+            return Boolean(parentOk)
+          })
+          .map((item) => {
+            const fresh = productMap.get(item.productId) || (item.product?.id ? productMap.get(item.product.id) : null)
+            if (!fresh) return item
 
-          const freshPrice = Number(fresh.price) || 0
-          const freshOriginalPrice = fresh.originalPrice ? Number(fresh.originalPrice) : null
+            const freshPrice = item.isFreeBonus ? 0 : (Number(fresh.price) || 0)
+            const freshOriginalPrice = item.isFreeBonus
+              ? (Number(fresh.price) || Number(fresh.originalPrice) || item.product.originalPrice || null)
+              : (fresh.originalPrice ? Number(fresh.originalPrice) : null)
 
-          if (
-            item.product.price !== freshPrice ||
-            item.product.title !== fresh.title ||
-            item.product.originalPrice !== freshOriginalPrice ||
-            item.product.imageUrl !== fresh.imageUrl
-          ) {
-            hasChanges = true
-            return {
-              ...item,
-              product: {
-                ...item.product,
-                title: fresh.title || item.product.title,
-                price: freshPrice,
-                originalPrice: freshOriginalPrice,
-                imageUrl: fresh.imageUrl || item.product.imageUrl,
-                isActive: fresh.isActive,
-                metaPixelId: fresh.metaPixelId,
-              },
+            if (
+              item.product.price !== freshPrice ||
+              item.product.title !== fresh.title ||
+              item.product.originalPrice !== freshOriginalPrice ||
+              item.product.imageUrl !== fresh.imageUrl
+            ) {
+              hasChanges = true
+              return {
+                ...item,
+                product: {
+                  ...item.product,
+                  title: fresh.title || item.product.title,
+                  price: freshPrice,
+                  originalPrice: freshOriginalPrice,
+                  imageUrl: fresh.imageUrl || item.product.imageUrl,
+                  isActive: fresh.isActive,
+                  metaPixelId: fresh.metaPixelId,
+                },
+              }
             }
-          }
-          return item
-        })
+            return item
+          })
         return hasChanges ? updated : prevItems
       })
     } catch (err) {
@@ -219,6 +239,28 @@ export const CartProvider = ({ children }: CartProviderProps) => {
     setDrawerOpen(openDrawer)
   }
 
+  // Replace entire cart with main product + server-verified ₹0 bonus items
+  const replaceCartWithBonuses = (product: Product, bonusProducts: Product[], openDrawer = false) => {
+    const bonusEntries: CartItem[] = (bonusProducts || [])
+      .filter((bp) => bp && bp.id && bp.id !== product.id)
+      .map((bp) => ({
+        productId: bp.id,
+        product: {
+          ...bp,
+          price: 0,
+          originalPrice: bp.originalPrice || bp.price || null,
+        },
+        quantity: 1,
+        isFreeBonus: true,
+        bonusForProductId: product.id,
+      }))
+
+    const nextItems: CartItem[] = [{ productId: product.id, product, quantity: 1 }, ...bonusEntries]
+    setItems(nextItems)
+    writeCartToStorage(nextItems)
+    setDrawerOpen(openDrawer)
+  }
+
   const removeFromCart = (productId: string) => {
     setItems((prevItems) => {
       const item = prevItems.find((item) => item.productId === productId)
@@ -228,7 +270,9 @@ export const CartProvider = ({ children }: CartProviderProps) => {
           description: `${item.product.title} has been removed from your cart`,
         })
       }
-      return prevItems.filter((item) => item.productId !== productId)
+      return prevItems.filter(
+        (item) => item.productId !== productId && item.bonusForProductId !== productId
+      )
     })
   }
 
@@ -273,6 +317,7 @@ export const CartProvider = ({ children }: CartProviderProps) => {
         totalAmount,
         addToCart,
         replaceCart,
+        replaceCartWithBonuses,
         removeFromCart,
         updateQuantity,
         clearCart,

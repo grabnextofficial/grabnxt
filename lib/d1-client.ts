@@ -147,6 +147,25 @@ export async function toggleProductDiscountPopup(id: string, enable: boolean) {
   }
 }
 
+export async function toggleProductPageType(id: string, pageType: "shop" | "landing") {
+  try {
+    clearProductsCache()
+    const res = await fetch(`/api/products/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ pageType }),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || "Failed to update page mode");
+    }
+    return res.json();
+  } catch (error) {
+    console.error("[v0] Toggle Page Type Error:", error);
+    throw error;
+  }
+}
+
 export async function deleteD1Product(id: string) {
   try {
     clearProductsCache()

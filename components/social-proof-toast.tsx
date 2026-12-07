@@ -121,7 +121,7 @@ export function SocialProofToast() {
       aria-live="polite"
       onMouseEnter={() => { isHoveredRef.current = true }}
       onMouseLeave={() => { isHoveredRef.current = false }}
-      className="fixed bottom-20 md:bottom-6 left-3 sm:left-6 z-30 max-w-[320px] sm:max-w-xs animate-in slide-in-from-bottom-5 fade-in duration-300"
+      className="gn-global-floating fixed bottom-20 md:bottom-6 left-3 sm:left-6 z-30 max-w-[320px] sm:max-w-xs animate-in slide-in-from-bottom-5 fade-in duration-300"
     >
       <div className="bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-slate-200/90 dark:border-slate-800 rounded-2xl p-3 shadow-2xl shadow-slate-900/10 dark:shadow-violet-950/20 flex items-start gap-3 relative">
         

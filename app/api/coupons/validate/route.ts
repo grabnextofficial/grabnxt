@@ -2,6 +2,7 @@ export const runtime = 'edge'
 import { NextRequest, NextResponse } from 'next/server'
 import { executeQuery } from '@/lib/db'
 import { evaluateCouponForItems, type CouponCartItem } from '@/lib/coupon-utils'
+import { isCapcutProProduct, isAllowedCapcutBonusProduct } from '@/lib/capcut-offer'
 
 export const dynamic = 'force-dynamic'
 
@@ -55,23 +56,33 @@ export async function POST(request: NextRequest) {
             }
         }
 
+        const hasCapcutPro = clientItems.some((ci: any) => {
+            const pid = String(ci.productId || ci.id || '')
+            const dbProd = productMap.get(pid) || productMap.get(pid.toLowerCase())
+            return isCapcutProProduct(dbProd || { id: pid, slug: pid })
+        })
+
         const verifiedItems: CouponCartItem[] = []
         for (const ci of clientItems) {
             const pid = String(ci.productId || ci.id || '')
             const dbProd = productMap.get(pid) || productMap.get(pid.toLowerCase())
-            const qty = Math.max(1, parseInt(ci.quantity, 10) || 1)
+            const isVerifiedFreeBonus =
+                Boolean(ci.isFreeBonus) &&
+                hasCapcutPro &&
+                isAllowedCapcutBonusProduct(dbProd || { id: pid, slug: pid })
+            const qty = isVerifiedFreeBonus ? 1 : Math.max(1, parseInt(ci.quantity, 10) || 1)
             if (dbProd) {
                 verifiedItems.push({
                     productId: pid,
                     slug: dbProd.slug || null,
-                    price: Number(dbProd.price) || 0,
+                    price: isVerifiedFreeBonus ? 0 : (Number(dbProd.price) || 0),
                     quantity: qty,
                 })
             } else if (ci.price !== undefined) {
                 verifiedItems.push({
                     productId: pid,
                     slug: null,
-                    price: Number(ci.price) || 0,
+                    price: isVerifiedFreeBonus ? 0 : (Number(ci.price) || 0),
                     quantity: qty,
                 })
             }

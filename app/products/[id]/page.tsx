@@ -6,6 +6,8 @@ import { notFound } from 'next/navigation'
 import { executeQuery } from '@/lib/db'
 import { ProductDetailView } from './product-detail-view'
 import { LandingPageView } from './landing-page-view'
+import { CapcutLandingClient } from '@/app/capcut-pro/capcut-landing-client'
+import { CAPCUT_BONUS_DEFS, CAPCUT_BONUS_FALLBACKS, isCapcutProProduct } from '@/lib/capcut-offer'
 import { Product } from '@/lib/types'
 import { getSiteUrl } from '@/lib/site'
 import { normalizeProductData } from '@/lib/image-url'
@@ -246,8 +248,42 @@ export default async function Page({ params }: Props) {
         notFound()
     }
 
-    // If pageType is 'landing', render the custom landing page
+    // If pageType is 'landing', render CapCut Pro custom funnel directly on /products/capcut-pro (0 redirect, 0 extra loading) or generic builder
     if (product.pageType === 'landing') {
+        if (isCapcutProProduct(product)) {
+            let bonusProducts: Product[] = CAPCUT_BONUS_FALLBACKS
+            try {
+                const bonusIds = CAPCUT_BONUS_DEFS.map((b) => b.id)
+                const bonusSlugs = CAPCUT_BONUS_DEFS.map((b) => b.slug)
+                const rows = await executeQuery(
+                    `SELECT id, slug, title, price, originalPrice, category, imageUrl FROM products WHERE id IN (?, ?) OR slug IN (?, ?)`,
+                    [...bonusIds, ...bonusSlugs]
+                )
+                if (Array.isArray(rows) && rows.length > 0) {
+                    bonusProducts = CAPCUT_BONUS_DEFS.map((def, i) => {
+                        const match = rows.find(
+                            (r: any) =>
+                                String(r.id || '').toLowerCase() === def.id ||
+                                String(r.slug || '').toLowerCase() === def.slug
+                        )
+                        const fb = CAPCUT_BONUS_FALLBACKS[i]
+                        if (!match) return fb
+                        const norm = normalizeProductData(match)
+                        return {
+                            ...fb,
+                            id: norm.id || fb.id,
+                            slug: norm.slug || fb.slug,
+                            title: norm.title || fb.title,
+                            price: 0,
+                            originalPrice: Number(norm.price) || Number(norm.originalPrice) || fb.originalPrice,
+                            imageUrl: norm.imageUrl || fb.imageUrl,
+                        }
+                    })
+                }
+            } catch {}
+
+            return <CapcutLandingClient initialProduct={product} bonusProducts={bonusProducts} />
+        }
         return <LandingPageView product={product} />
     }
 

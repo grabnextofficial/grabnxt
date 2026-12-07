@@ -46,6 +46,7 @@ const EMPTY = {
     videoUrl: "",
     proofImages: [] as string[],
     displayOrder: "0",
+    pageType: "shop" as "shop" | "landing",
     enableDiscountPopup: false,
     discountPopupType: "percentage" as "percentage" | "fixed",
     discountPopupPercent: "50",
@@ -123,6 +124,7 @@ export function AdminProductForm({ mode, productId }: ProductFormProps) {
                     videoUrl: p.videoUrl || "",
                     proofImages: Array.isArray(p.proofImages) ? p.proofImages : [],
                     displayOrder: p.displayOrder ? p.displayOrder.toString() : "0",
+                    pageType: (p.pageType === "landing" ? "landing" : "shop") as "shop" | "landing",
                     enableDiscountPopup: Boolean(p.enableDiscountPopup),
                     discountPopupType: (p.discountPopupType || "percentage") as "percentage" | "fixed",
                     discountPopupPercent: p.discountPopupPercent ? p.discountPopupPercent.toString() : "50",
@@ -285,7 +287,7 @@ export function AdminProductForm({ mode, productId }: ProductFormProps) {
                 downloadUrl: JSON.stringify(digitalAssets),
                 isActive: form.isActive,
                 displayOrder: parseInt(form.displayOrder, 10) || 0,
-                pageType: "shop",
+                pageType: form.pageType || "shop",
                 enableDiscountPopup: form.enableDiscountPopup,
                 discountPopupType: form.discountPopupType,
                 discountPopupPercent: parseInt(form.discountPopupPercent, 10) || 50,
@@ -817,6 +819,23 @@ export function AdminProductForm({ mode, productId }: ProductFormProps) {
 
                             {/* Urgency Countdown Timer & Discount Popup Card */}
                             <div className="bg-gradient-to-br from-amber-50/70 via-orange-50/40 to-purple-50/40 rounded-2xl p-6 border border-amber-200/80 shadow-sm space-y-4">
+                                {/* Page Display Mode (Shop Page vs Custom Landing Page) */}
+                                <div className="flex items-center justify-between border-b border-amber-200/60 pb-3">
+                                    <div>
+                                        <h2 className="font-semibold text-gray-900 text-sm">Product Page Mode</h2>
+                                        <p className="text-[11px] text-gray-500">Switch between standard Shop Product Page or Custom Landing Page on this product&apos;s URL</p>
+                                    </div>
+                                    <div className="flex items-center gap-2 shrink-0">
+                                        <span className={`text-[11px] font-bold ${form.pageType === "landing" ? "text-purple-700" : "text-slate-600"}`}>
+                                            {form.pageType === "landing" ? "Landing Page" : "Shop Page"}
+                                        </span>
+                                        <Switch
+                                            checked={form.pageType === "landing"}
+                                            onCheckedChange={(checked) => setForm((f) => ({ ...f, pageType: checked ? "landing" : "shop" }))}
+                                        />
+                                    </div>
+                                </div>
+
                                 <div className="flex items-center justify-between border-b border-amber-200/60 pb-3">
                                     <div className="flex items-center gap-2">
                                         <div className="h-8 w-8 rounded-lg bg-amber-500 text-white flex items-center justify-center font-bold shadow-sm">

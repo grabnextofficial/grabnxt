@@ -27,6 +27,10 @@ body {
   overflow-x: hidden;
 }
 
+body[data-capcut-landing="1"] .gn-global-floating {
+  display: none !important;
+}
+
 @layer base {
   :root {
     /* Grabnext - Purple/Orange Primary Brand */

@@ -23,6 +23,7 @@ import {
 } from "lucide-react"
 import { useCart } from "@/contexts/cart-context"
 import { Product } from "@/lib/types"
+import { CAPCUT_BONUS_FALLBACKS } from "@/lib/capcut-offer"
 import { trackViewContent, trackAddToCart } from "@/lib/pixel"
 import { getVideoInfo } from "@/lib/video-utils"
 import { saveScopedCoupon, readScopedCoupon, clearScopedCoupon } from "@/lib/coupon-session"
@@ -219,9 +220,23 @@ function ZoomModal({
   )
 }
 
-export function CapcutLandingClient({ initialProduct }: { initialProduct: Product }) {
+export function CapcutLandingClient({
+  initialProduct,
+  bonusProducts = CAPCUT_BONUS_FALLBACKS,
+}: {
+  initialProduct: Product
+  bonusProducts?: Product[]
+}) {
   const router = useRouter()
-  const { replaceCart } = useCart()
+  const { replaceCartWithBonuses } = useCart()
+
+  // Hide global floating store widgets when CapCut landing funnel is active (works on both /capcut-pro and /products/capcut-pro)
+  useEffect(() => {
+    document.body.dataset.capcutLanding = "1"
+    return () => {
+      delete document.body.dataset.capcutLanding
+    }
+  }, [])
 
   // Live product state synced with DB / Admin Panel
   const [liveProduct, setLiveProduct] = useState<Product>(initialProduct)
@@ -451,7 +466,11 @@ export function CapcutLandingClient({ initialProduct }: { initialProduct: Produc
   const handleBuyNow = () => {
     if (isCheckingOut) return
     setIsCheckingOut(true)
-    replaceCart(liveProduct, 1, false)
+    const resolvedBonuses =
+      Array.isArray(bonusProducts) && bonusProducts.length > 0
+        ? bonusProducts
+        : CAPCUT_BONUS_FALLBACKS
+    replaceCartWithBonuses(liveProduct, resolvedBonuses, false)
     try {
       trackAddToCart(
         {
