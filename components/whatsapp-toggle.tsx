@@ -32,6 +32,7 @@ export function WhatsAppToggle({
     pathname?.startsWith("/software") ||
     pathname?.startsWith("/capcut-pro") ||
     pathname?.startsWith("/capcut-prp") ||
+    pathname?.startsWith("/pro") ||
     isDrawerOpen
   ) {
     return null
